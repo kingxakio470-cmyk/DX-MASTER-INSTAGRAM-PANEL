@@ -11,6 +11,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -100,7 +101,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ডেস্কটপ / মোবাইল মোড সেট করা
+    // ডেস্কটপ / মোবাইল মোড
     void applyMode() {
         WebSettings s = w.getSettings();
         if (desktop) {
@@ -127,6 +128,23 @@ public class MainActivity extends Activity {
         w.reload();
     }
 
+    // হেডফোন লাগানো আছে কি না
+    boolean headsetOn() {
+        try {
+            for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                int t = d.getType();
+                if (t == AudioDeviceInfo.TYPE_WIRED_HEADSET
+                        || t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                        || t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                        || t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                        || t == AudioDeviceInfo.TYPE_USB_HEADSET) return true;
+            }
+        } catch (Exception e) {
+            // ignore
+        }
+        return false;
+    }
+
     // কলের জন্য অডিও মোড চালু
     void startCallAudio() {
         try {
@@ -137,12 +155,12 @@ public class MainActivity extends Activity {
                 audioSet = true;
             }
             am.setMode(AudioManager.MODE_IN_COMMUNICATION);
-            am.setSpeakerphoneOn(true);
+            am.setSpeakerphoneOn(!headsetOn());
             am.setMicrophoneMute(false);
             int max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
             int cur = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
-            if (cur < max / 2) {
-                am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, max / 2 + 1, 0);
+            if (cur < max * 2 / 3) {
+                am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, max * 2 / 3, 0);
             }
         } catch (Exception e) {
             // ignore
@@ -169,7 +187,7 @@ public class MainActivity extends Activity {
         am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
 
-        // মাইক + ক্যামেরা (+ ব্লুটুথ হেডফোন) পারমিশন
+        // মাইক + ক্যামেরা (+ ব্লুটুথ) পারমিশন
         List<String> perms = new ArrayList<>();
         perms.add(Manifest.permission.RECORD_AUDIO);
         perms.add(Manifest.permission.CAMERA);
