@@ -347,6 +347,24 @@
     root.appendChild(wm); root.appendChild(btn); root.appendChild(pan);
   }
 
+  /* ---------- ডেস্কটপ মোডে জুম আউট চালু (মোবাইল মোডে কিছু করে না) ---------- */
+  (function fixZoom() {
+    if (/Mobile/i.test(navigator.userAgent)) return;
+    const setVp = () => {
+      let m = document.querySelector('meta[name=viewport]');
+      if (!m) {
+        m = document.createElement('meta');
+        m.name = 'viewport';
+        (document.head || document.documentElement).appendChild(m);
+      }
+      const want = 'width=1280, initial-scale=0.3, minimum-scale=0.1, maximum-scale=5, user-scalable=yes';
+      if (m.getAttribute('content') !== want) m.setAttribute('content', want);
+    };
+    setVp();
+    document.addEventListener('DOMContentLoaded', setVp);
+    setInterval(setVp, 1500);
+  })();
+
   mountUI();
   document.addEventListener('DOMContentLoaded', mountUI);
   setInterval(mountUI, 1000);
