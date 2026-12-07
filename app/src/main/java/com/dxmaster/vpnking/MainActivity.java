@@ -50,6 +50,9 @@ public class MainActivity extends Activity {
     static final String UA_MOBILE = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
     static final String UA_DESKTOP = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
+    // জুম: ডেস্কটপ মোডে পেজ কত % ছোট দেখাবে (বেশি ছোট চাইলে 20, বড় চাইলে 40)
+    static final int DESKTOP_SCALE = 30;
+
     WebView w;
     String js = "";
     ValueAnimator neon;
@@ -57,7 +60,7 @@ public class MainActivity extends Activity {
     int oldMode = AudioManager.MODE_NORMAL;
     boolean oldSpeaker = false;
     boolean audioSet = false;
-    boolean desktop = false;
+    boolean desktop = true; // অ্যাপ খুললেই ডেস্কটপ মোড
     Button modeBtn;
 
     int dp(int v) {
@@ -106,17 +109,20 @@ public class MainActivity extends Activity {
         WebSettings s = w.getSettings();
         if (desktop) {
             s.setUserAgentString(UA_DESKTOP);
+            s.setLayoutAlgorithm(WebSettings.LayoutAlgorithm.NORMAL);
             s.setUseWideViewPort(true);
             s.setLoadWithOverviewMode(true);
             s.setSupportZoom(true);
             s.setBuiltInZoomControls(true);
             s.setDisplayZoomControls(false);
+            w.setInitialScale(DESKTOP_SCALE);
             if (modeBtn != null) modeBtn.setText("🖥 ON");
         } else {
             s.setUserAgentString(UA_MOBILE);
             s.setUseWideViewPort(false);
             s.setLoadWithOverviewMode(false);
             s.setBuiltInZoomControls(false);
+            w.setInitialScale(0);
             if (modeBtn != null) modeBtn.setText("📱");
         }
     }
@@ -246,7 +252,7 @@ public class MainActivity extends Activity {
 
         bar.addView(neonButton("🔑", v -> w.loadUrl(LOGIN)));
         bar.addView(neonButton("🏠", v -> w.loadUrl(HOME)));
-        modeBtn = neonButton("📱", v -> toggleMode());
+        modeBtn = neonButton("🖥 ON", v -> toggleMode());
         bar.addView(modeBtn);
         bar.addView(neonButton("🔄", v -> w.reload()));
         root.addView(bar);
