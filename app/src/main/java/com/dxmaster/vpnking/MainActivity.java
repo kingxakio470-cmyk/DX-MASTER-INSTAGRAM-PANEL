@@ -13,6 +13,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.media.audiofx.LoudnessEnhancer;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -27,6 +28,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -50,18 +52,35 @@ public class MainActivity extends Activity {
     static final String UA_MOBILE = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
     static final String UA_DESKTOP = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
-    // জুম: ডেস্কটপ মোডে পেজ কত % ছোট দেখাবে (বেশি ছোট চাইলে 20, বড় চাইলে 40)
-    static final int DESKTOP_SCALE = 30;
+    // সাউন্ড বুস্ট (মিলিবেল). 1000 = ~10dB. বেশি দিলে সাউন্ড ফাটতে পারে
+    static final int BOOST_MB = 2000;
+
+    // ডেস্কটপ মোডে জুম লক খুলে দেওয়া + পেজ ছোট করে দেখানো
+    static final String JS_VIEWPORT =
+            "(function(){"
+                    + "if(!/X11/.test(navigator.userAgent))return;"
+                    + "var C='width=1100, initial-scale=0.35, minimum-scale=0.05, maximum-scale=10, user-scalable=yes';"
+                    + "function f(){"
+                    + "var m=document.querySelector('meta[name=viewport]');"
+                    + "if(!m){m=document.createElement('meta');m.name='viewport';"
+                    + "(document.head||document.documentElement).appendChild(m);}"
+                    + "if(m.content!==C)m.content=C;}"
+                    + "f();"
+                    + "new MutationObserver(f).observe(document.documentElement,"
+                    + "{childList:true,subtree:true,attributes:true,attributeFilter:['content']});"
+                    + "})();\n";
 
     WebView w;
     String js = "";
     ValueAnimator neon;
     AudioManager am;
+    LoudnessEnhancer boost;
     int oldMode = AudioManager.MODE_NORMAL;
     boolean oldSpeaker = false;
     boolean audioSet = false;
     boolean desktop = true; // অ্যাপ খুললেই ডেস্কটপ মোড
     Button modeBtn;
+    PermissionRequest pendingReq;
 
     int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
@@ -89,6 +108,42 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    // ভাসমান জুম বাটন (− / +)
+    Button zoomButton(String text, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextSize(20);
+        b.setTextColor(Color.WHITE);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setAllCaps(false);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(0, 0, 0, 0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(0xCC1A44C8);
+        bg.setStroke(dp(2), 0xFFFF1744);
+        b.setBackground(bg);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(48), dp(48));
+        p.topMargin = dp(8);
+        b.setLayoutParams(p);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    void zoom(float factor) {
+        try {
+            w.zoomBy(factor);
+        } catch (Exception e) {
+            // zoomBy না চললে টেক্সট সাইজ বদলাও
+            WebSettings s = w.getSettings();
+            int t = (int) (s.getTextZoom() * factor);
+            s.setTextZoom(Math.max(30, Math.min(300, t)));
+        }
+    }
+
     String readAsset(String name, boolean base64) {
         try {
             InputStream is = getAssets().open(name);
@@ -107,21 +162,21 @@ public class MainActivity extends Activity {
     // ডেস্কটপ / মোবাইল মোড
     void applyMode() {
         WebSettings s = w.getSettings();
+        // জুম সবসময় চালু (পিঞ্চ করে ছোট/বড়)
+        s.setSupportZoom(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
         if (desktop) {
             s.setUserAgentString(UA_DESKTOP);
             s.setLayoutAlgorithm(WebSettings.LayoutAlgorithm.NORMAL);
             s.setUseWideViewPort(true);
             s.setLoadWithOverviewMode(true);
-            s.setSupportZoom(true);
-            s.setBuiltInZoomControls(true);
-            s.setDisplayZoomControls(false);
-            w.setInitialScale(DESKTOP_SCALE);
+            w.setInitialScale(0);
             if (modeBtn != null) modeBtn.setText("🖥 ON");
         } else {
             s.setUserAgentString(UA_MOBILE);
             s.setUseWideViewPort(false);
             s.setLoadWithOverviewMode(false);
-            s.setBuiltInZoomControls(false);
             w.setInitialScale(0);
             if (modeBtn != null) modeBtn.setText("📱");
         }
@@ -151,7 +206,7 @@ public class MainActivity extends Activity {
         return false;
     }
 
-    // কলের জন্য অডিও মোড চালু
+    // কলের জন্য অডিও মোড চালু + সর্বোচ্চ ভলিউম + বুস্ট
     void startCallAudio() {
         try {
             if (am == null) return;
@@ -163,14 +218,41 @@ public class MainActivity extends Activity {
             am.setMode(AudioManager.MODE_IN_COMMUNICATION);
             am.setSpeakerphoneOn(!headsetOn());
             am.setMicrophoneMute(false);
-            int max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
-            int cur = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
-            if (cur < max * 2 / 3) {
-                am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, max * 2 / 3, 0);
+
+            // কল ও মিডিয়া দুটোর ভলিউম সর্বোচ্চ
+            am.setStreamVolume(AudioManager.STREAM_VOICE_CALL,
+                    am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL), 0);
+            am.setStreamVolume(AudioManager.STREAM_MUSIC,
+                    am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0);
+        } catch (Exception e) {
+            // ignore
+        }
+        startBoost();
+    }
+
+    // নিরাপদ সীমায় সাউন্ড বুস্ট
+    void startBoost() {
+        try {
+            if (boost == null) {
+                boost = new LoudnessEnhancer(0);
+            }
+            boost.setTargetGain(BOOST_MB);
+            boost.setEnabled(true);
+        } catch (Exception e) {
+            // কিছু ফোনে সাপোর্ট নেই, ignore
+        }
+    }
+
+    void stopBoost() {
+        try {
+            if (boost != null) {
+                boost.setEnabled(false);
+                boost.release();
             }
         } catch (Exception e) {
             // ignore
         }
+        boost = null;
     }
 
     void stopCallAudio() {
@@ -183,6 +265,38 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             // ignore
         }
+        stopBoost();
+    }
+
+    boolean hasPerm(String p) {
+        return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    void askPermissions() {
+        List<String> need = new ArrayList<>();
+        if (!hasPerm(Manifest.permission.RECORD_AUDIO)) need.add(Manifest.permission.RECORD_AUDIO);
+        if (!hasPerm(Manifest.permission.CAMERA)) need.add(Manifest.permission.CAMERA);
+        if (Build.VERSION.SDK_INT >= 31 && !hasPerm("android.permission.BLUETOOTH_CONNECT")) {
+            need.add("android.permission.BLUETOOTH_CONNECT");
+        }
+        if (Build.VERSION.SDK_INT >= 33 && !hasPerm("android.permission.POST_NOTIFICATIONS")) {
+            need.add("android.permission.POST_NOTIFICATIONS");
+        }
+        if (!need.isEmpty()) {
+            requestPermissions(need.toArray(new String[0]), 1);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        // পারমিশন পাওয়ার পর অপেক্ষমাণ কল রিকোয়েস্ট চালু
+        if (pendingReq != null) {
+            final PermissionRequest r = pendingReq;
+            pendingReq = null;
+            r.grant(r.getResources());
+            startCallAudio();
+        }
     }
 
     @Override
@@ -193,23 +307,12 @@ public class MainActivity extends Activity {
         am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
 
-        // মাইক + ক্যামেরা (+ ব্লুটুথ) পারমিশন
-        List<String> perms = new ArrayList<>();
-        perms.add(Manifest.permission.RECORD_AUDIO);
-        perms.add(Manifest.permission.CAMERA);
-        if (Build.VERSION.SDK_INT >= 31) {
-            perms.add("android.permission.BLUETOOTH_CONNECT");
-        }
-        List<String> need = new ArrayList<>();
-        for (String p : perms) {
-            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
-        }
-        if (!need.isEmpty()) {
-            requestPermissions(need.toArray(new String[0]), 1);
-        }
+        askPermissions();
 
         String logo64 = readAsset("logo.png", true);
-        js = "window.__DX_LOGO='data:image/png;base64," + logo64 + "';\n" + readAsset("inject.js", false);
+        js = JS_VIEWPORT
+                + "window.__DX_LOGO='data:image/png;base64," + logo64 + "';\n"
+                + readAsset("inject.js", false);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -275,9 +378,21 @@ public class MainActivity extends Activity {
         });
         neon.start();
 
-        // ---------- WebView ----------
+        // ---------- WebView + ভাসমান জুম বাটন ----------
         w = new WebView(this);
-        root.addView(w, new LinearLayout.LayoutParams(-1, 0, 1f));
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(w, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout zoomBox = new LinearLayout(this);
+        zoomBox.setOrientation(LinearLayout.VERTICAL);
+        zoomBox.addView(zoomButton("+", v -> zoom(1.25f)));
+        zoomBox.addView(zoomButton("−", v -> zoom(0.8f)));
+        FrameLayout.LayoutParams zp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        zp.rightMargin = dp(10);
+        zp.bottomMargin = dp(90);
+        frame.addView(zoomBox, zp);
+
+        root.addView(frame, new LinearLayout.LayoutParams(-1, 0, 1f));
         setContentView(root);
 
         WebSettings s = w.getSettings();
@@ -313,8 +428,16 @@ public class MainActivity extends Activity {
             @Override
             public void onPermissionRequest(final PermissionRequest r) {
                 runOnUiThread(() -> {
-                    r.grant(r.getResources());
-                    startCallAudio();
+                    boolean ok = hasPerm(Manifest.permission.RECORD_AUDIO)
+                            && hasPerm(Manifest.permission.CAMERA);
+                    if (ok) {
+                        r.grant(r.getResources());
+                        startCallAudio();
+                    } else {
+                        // আগে অ্যান্ড্রয়েড পারমিশন চাও, পেলে গ্রান্ট হবে
+                        pendingReq = r;
+                        askPermissions();
+                    }
                 });
             }
 
