@@ -1,17 +1,17 @@
 (function () {
   if (window.__dxReady) return; window.__dxReady = true;
   const BRAND = '👑 DX MASTER VPN KING 👑';
-  const KEY = 'dx_cfg_v3';
-  const DEF = { enabled:true, mute:false, gainDb:36, loudness:3.2, maxBoost:8, vol:100, drive:1.8,
-    thresholdDb:-70, knee:40, ratio:12, attack:0.0006, release:0.05, lowShelfDb:7, presenceDb:9,
-    highShelfDb:5, air:15, gate:-80, limiterDb:-1, sustain:true, sustainTargetDb:-6, sustainMaxGain:10,
-    forceRawMic:true };
+  const KEY = 'dx_cfg_v4';
+  const DEF = { enabled:true, mute:false, gainDb:14, loudness:1.6, maxBoost:4, vol:100, drive:0.15,
+    thresholdDb:-32, knee:30, ratio:6, attack:0.003, release:0.1, lowShelfDb:4, presenceDb:4,
+    highShelfDb:1, air:8, gate:-80, limiterDb:-2, sustain:true, sustainTargetDb:-12, sustainMaxGain:3,
+    forceRawMic:false };
 
   const PRESETS = {
-    ROYAL:{gainDb:29,loudness:5,maxBoost:12,vol:100,drive:0.38,thresholdDb:-48,ratio:17,limiterDb:-3,presenceDb:9,lowShelfDb:9,highShelfDb:1,air:10,sustainTargetDb:-9,sustainMaxGain:12},
-    LORD:{gainDb:36,loudness:3.2,maxBoost:8,vol:100,drive:1.8,thresholdDb:-34,ratio:12,limiterDb:-1,presenceDb:9,lowShelfDb:7,highShelfDb:5,air:15,sustainTargetDb:-6,sustainMaxGain:10},
-    TITAN:{gainDb:44,loudness:6,maxBoost:12,vol:150,drive:2.5,thresholdDb:-60,ratio:20,limiterDb:-0.5,presenceDb:10,lowShelfDb:10,highShelfDb:6,air:20,sustainTargetDb:-4,sustainMaxGain:12},
-    KING:{gainDb:48,loudness:8,maxBoost:12,vol:250,drive:3,thresholdDb:-70,ratio:20,limiterDb:-0.5,presenceDb:11,lowShelfDb:11,highShelfDb:7,air:25,sustainTargetDb:-3,sustainMaxGain:12}
+    ROYAL:{gainDb:14,loudness:1.6,maxBoost:4,vol:100,drive:0.15,thresholdDb:-32,ratio:6,limiterDb:-2,presenceDb:4,lowShelfDb:4,highShelfDb:1,air:8,sustainTargetDb:-12,sustainMaxGain:3},
+    LORD:{gainDb:18,loudness:2,maxBoost:6,vol:110,drive:0.25,thresholdDb:-34,ratio:8,limiterDb:-1.5,presenceDb:5,lowShelfDb:5,highShelfDb:2,air:10,sustainTargetDb:-10,sustainMaxGain:4},
+    TITAN:{gainDb:24,loudness:2.5,maxBoost:8,vol:130,drive:0.4,thresholdDb:-38,ratio:10,limiterDb:-1,presenceDb:6,lowShelfDb:6,highShelfDb:3,air:12,sustainTargetDb:-8,sustainMaxGain:5},
+    KING:{gainDb:30,loudness:3,maxBoost:10,vol:160,drive:0.6,thresholdDb:-42,ratio:12,limiterDb:-1,presenceDb:7,lowShelfDb:7,highShelfDb:4,air:15,sustainTargetDb:-6,sustainMaxGain:6}
   };
   const PROFILES = {
     Clear:{gainDb:8,loudness:1.2,drive:0.1,thresholdDb:-24,ratio:4,lowShelfDb:2,presenceDb:4,highShelfDb:1,limiterDb:-2},
@@ -167,7 +167,7 @@
   function tune(s) {
     try {
       const p = s.getParameters() || {}, e = (p.encodings && p.encodings.length) ? p.encodings : [{}];
-      p.encodings = e.map(x => Object.assign({}, x, { dtx:false, maxBitrate:610000, networkPriority:'high', priority:'high' }));
+      p.encodings = e.map(x => Object.assign({}, x, { dtx:false, maxBitrate:128000, networkPriority:'high', priority:'high' }));
       s.setParameters(p).catch(() => {});
     } catch (e) {}
   }
@@ -258,12 +258,9 @@
     };
     const logoImg = () => { const i = document.createElement('img'); i.src = LOGO; return i; };
 
-    // লোগো ওয়াটারমার্ক (প্রতিটি ইনস্টাগ্রাম পেজে)
     const wm = h('div', { id: 'dxwm' }, LOGO ? logoImg() : null, h('span', { text: BRAND }));
-    // ভাসমান বাটন
     const btn = h('div', { id: 'dxb' });
     if (LOGO) btn.style.backgroundImage = 'url(' + LOGO + ')'; else btn.textContent = '🎙';
-    // প্যানেল
     const pan = h('div', { id: 'dxp' });
     const lights = h('div', { class: 'dxl' }); for (let i = 0; i < 14; i++) lights.appendChild(document.createElement('i'));
     const hd = h('div', { class: 'hd' }, LOGO ? logoImg() : null, h('b', { text: BRAND }));
@@ -278,6 +275,7 @@
     const volTxt = h('div', { id: 'dxvol' });
     const bSu = mk('', '', () => set({ sustain: !C.sustain }));
     const bRaw = mk('', '', () => set({ forceRawMic: !C.forceRawMic }));
+    const bClose = mk('✖ বন্ধ', '', () => { pan.style.display = 'none'; });
     const bar = document.createElement('i');
     const lv = h('div', { id: 'dxlv' }, bar);
 
@@ -306,6 +304,7 @@
       sliders.push({ k: s[0], inp, out });
       pan.appendChild(h('div', { class: 'r' }, h('b', { text: s[1] }), inp, out));
     });
+    pan.appendChild(row(mk('♻ রিসেট', '', () => set(Object.assign({}, DEF))), bClose));
 
     function refresh() {
       sliders.forEach(s => { s.inp.value = C[s.k]; s.out.textContent = String(C[s.k]); });
@@ -313,45 +312,42 @@
       bMu.textContent = C.mute ? '🔇 মিউট ON' : '🎙 মিউট OFF'; bMu.className = 'big' + (C.mute ? ' on' : '');
       bSu.textContent = 'SUSTAIN ' + (C.sustain ? 'ON' : 'OFF'); bSu.className = C.sustain ? 'on' : '';
       bRaw.textContent = 'RAW MIC ' + (C.forceRawMic ? 'ON' : 'OFF'); bRaw.className = C.forceRawMic ? 'on' : '';
-      volTxt.textContent = 'VOLUME ' + C.vol + '%  •  GAIN ' + C.gainDb + ' dB';
+      volTxt.textContent = '🔊 VOLUME ' + C.vol + '%';
     }
     refresh();
 
-    if (LOGO) root.appendChild(wm);
-    root.appendChild(btn); root.appendChild(pan);
+    // বাটন: ট্যাপ করলে প্যানেল খোলে/বন্ধ হয়, টেনে সরানো যায়
+    let drag = false, moved = false, sx = 0, sy = 0, bx = 0, by = 0;
+    btn.addEventListener('pointerdown', e => {
+      drag = true; moved = false; sx = e.clientX; sy = e.clientY;
+      const r = btn.getBoundingClientRect(); bx = r.left; by = r.top;
+      try { btn.setPointerCapture(e.pointerId); } catch (x) {}
+    });
+    btn.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.abs(dx) + Math.abs(dy) > 8) moved = true;
+      if (moved) {
+        btn.style.right = 'auto';
+        btn.style.left = clamp(bx + dx, 0, window.innerWidth - 60) + 'px';
+        btn.style.top = clamp(by + dy, 0, window.innerHeight - 60) + 'px';
+      }
+    });
+    btn.addEventListener('pointerup', () => {
+      drag = false;
+      if (!moved) pan.style.display = pan.style.display === 'block' ? 'none' : 'block';
+    });
 
-    const toggle = () => { pan.style.display = pan.style.display === 'block' ? 'none' : 'block'; };
+    // লেভেল মিটার
+    setInterval(() => {
+      if (pan.style.display !== 'block') return;
+      bar.style.width = clamp((lastIn + 70) / 70 * 100, 0, 100) + '%';
+    }, 120);
 
-    // ভাসমান বাটন: টেনে সরানো + ট্যাপে প্যানেল খোলা/বন্ধ
-    let sx = 0, sy = 0, ox = 0, oy = 0, moved = false;
-    btn.addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
-      const r = btn.getBoundingClientRect(); ox = r.left; oy = r.top; moved = false; }, { passive: true });
-    btn.addEventListener('touchmove', e => { const t = e.touches[0];
-      if (Math.abs(t.clientX - sx) + Math.abs(t.clientY - sy) > 8) moved = true;
-      if (moved) { btn.style.left = clamp(ox + t.clientX - sx, 0, innerWidth - 60) + 'px';
-        btn.style.top = clamp(oy + t.clientY - sy, 0, innerHeight - 60) + 'px'; btn.style.right = 'auto'; }
-      e.preventDefault(); }, { passive: false });
-    btn.addEventListener('touchend', () => { if (!moved) toggle(); });
-    btn.addEventListener('click', e => { if (e.pointerType === 'mouse') toggle(); });
-
-    // প্যানেল: হেডার ধরে টেনে যেকোনো জায়গায় সরানো
-    let px = 0, py = 0, pl = 0, pt = 0, pdrag = false;
-    hd.style.touchAction = 'none';
-    hd.addEventListener('touchstart', e => { const t = e.touches[0]; px = t.clientX; py = t.clientY;
-      const r = pan.getBoundingClientRect(); pl = r.left; pt = r.top; pdrag = true; }, { passive: true });
-    hd.addEventListener('touchmove', e => {
-      if (!pdrag) return; const t = e.touches[0];
-      pan.style.width = Math.min(innerWidth - 12, 380) + 'px';
-      pan.style.right = 'auto'; pan.style.bottom = 'auto';
-      pan.style.left = clamp(pl + t.clientX - px, 0, innerWidth - 80) + 'px';
-      pan.style.top = clamp(pt + t.clientY - py, 0, innerHeight - 80) + 'px';
-      e.preventDefault(); }, { passive: false });
-    hd.addEventListener('touchend', () => { pdrag = false; });
-
-    setInterval(() => { if (pan.style.display === 'block') bar.style.width = clamp((lastIn + 70) / 70 * 100, 0, 100) + '%'; }, 120);
+    root.appendChild(wm); root.appendChild(btn); root.appendChild(pan);
   }
-  const tryMount = () => { try { mountUI(); } catch (e) {} };
-  tryMount();
-  document.addEventListener('DOMContentLoaded', tryMount);
-  setInterval(tryMount, 1500);
+
+  mountUI();
+  document.addEventListener('DOMContentLoaded', mountUI);
+  setInterval(mountUI, 1000);
 })();
