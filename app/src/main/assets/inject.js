@@ -1,30 +1,39 @@
-/* DX MASTER VPN KING - WebView Audio Panel (FIXED: no echo cancel, anti-mute, remote limiter) */
+/* DX MASTER VPN KING - Audio Engine + Draggable Neon Panel */
 (() => {
   'use strict';
 
-  if (window.__dxMasterAudioV2) return;
-  window.__dxMasterAudioV2 = true;
+  if (window.__dxMasterAudioV3) return;
+  window.__dxMasterAudioV3 = true;
 
-  const STORE_KEY = 'dx_master_audio_v2';
+  const STORE_KEY = 'dx_master_audio_v3';
+  const POS_KEY = 'dx_master_panel_pos';
   const MESSAGE = 'DX_MASTER_AUDIO_CONFIG';
 
   const PROFILES = {
-    Clear:        { bass: 1, voice: 3, treble: 1,  gain: 3, threshold: -24, ratio: 4 },
-    Warm:         { bass: 3, voice: 1, treble: 0,  gain: 2, threshold: -26, ratio: 5 },
-    Deep:         { bass: 4, voice: 1, treble: -1, gain: 2, threshold: -25, ratio: 5 },
-    Boom:         { bass: 5, voice: 0, treble: -2, gain: 1, threshold: -27, ratio: 6 },
-    Radio:        { bass: 2, voice: 4, treble: 1,  gain: 3, threshold: -28, ratio: 6 },
-    'Bass Voice': { bass: 5, voice: 0, treble: -2, gain: 1, threshold: -25, ratio: 5 },
-    Smooth:       { bass: 2, voice: 2, treble: 0,  gain: 2, threshold: -23, ratio: 4 },
-    'Loud Clean': { bass: 1, voice: 3, treble: 1,  gain: 4, threshold: -30, ratio: 7 },
-    Stage:        { bass: 3, voice: 3, treble: 0,  gain: 3, threshold: -30, ratio: 7 },
-    'Deep Boom':  { bass: 5, voice: 1, treble: -1, gain: 2, threshold: -26, ratio: 6 }
+    Clear:      { bass: 1, voice: 3, treble: 1,  gain: 3, threshold: -24, ratio: 4 },
+    Warm:       { bass: 3, voice: 1, treble: 0,  gain: 2, threshold: -26, ratio: 5 },
+    Deep:       { bass: 4, voice: 1, treble: -1, gain: 2, threshold: -25, ratio: 5 },
+    Boom:       { bass: 5, voice: 0, treble: -2, gain: 1, threshold: -27, ratio: 6 },
+    Radio:      { bass: 2, voice: 4, treble: 1,  gain: 3, threshold: -28, ratio: 6 },
+    BassVoice:  { bass: 5, voice: 0, treble: -2, gain: 1, threshold: -25, ratio: 5 },
+    Smooth:     { bass: 2, voice: 2, treble: 0,  gain: 2, threshold: -23, ratio: 4 },
+    LoudClean:  { bass: 1, voice: 3, treble: 1,  gain: 4, threshold: -30, ratio: 7 },
+    Stage:      { bass: 3, voice: 3, treble: 0,  gain: 3, threshold: -30, ratio: 7 },
+    DeepBoom:   { bass: 5, voice: 1, treble: -1, gain: 2, threshold: -26, ratio: 6 }
+  };
+
+  const PRESETS = {
+    ROYAL: { power: 50, gain: 2 },
+    LORD:  { power: 60, gain: 3 },
+    TITAN: { power: 75, gain: 4 },
+    KING:  { power: 90, gain: 5 }
   };
 
   const DEFAULTS = {
     enabled: true,
     muted: false,
     profile: 'Clear',
+    preset: 'LORD',
     power: 60,
     bass: 1,
     voice: 3,
@@ -32,8 +41,8 @@
     gain: 3,
     threshold: -24,
     ratio: 4,
-    remoteOn: true,   // অন্যদের আওয়াজ লিমিটারে আটকানো
-    remote: 70        // অন্যদের আওয়াজ কতটা (০-১০০)
+    remoteOn: true,
+    remote: 70
   };
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || 0));
@@ -61,6 +70,7 @@
       enabled: !!c.enabled,
       muted: !!c.muted,
       profile: PROFILES[c.profile] ? c.profile : 'Clear',
+      preset: PRESETS[c.preset] ? c.preset : '',
       power: clamp(c.power, 0, 100),
       bass: clamp(c.bass, -6, 6),
       voice: clamp(c.voice, -6, 6),
@@ -103,7 +113,6 @@
     param(p.comp.threshold, active ? c.threshold : -12, p.ctx);
     param(p.comp.ratio, active ? c.ratio : 2, p.ctx);
 
-    // আগে সর্বোচ্চ ৮dB ছিল, এখন সর্বোচ্চ ৩০dB (সফট-ক্লিপ ও লিমিটার সহ)
     const gainDb = active ? Math.min(30, c.gain * 2.5 + c.power * 0.1) : 0;
     param(p.gain.gain, Math.pow(10, gainDb / 20), p.ctx);
 
@@ -218,7 +227,6 @@
       try { ctx.close(); } catch (_) {}
     };
 
-    // Instagram যখন নিজের mute বাটন দিয়ে track.enabled বদলায়, সেটা আসল মাইকেও যাবে
     try {
       Object.defineProperty(processedTrack, 'enabled', {
         configurable: true,
@@ -227,7 +235,6 @@
       });
     } catch (_) {}
 
-    // stop() দিলে আসল মাইকও ছাড়বে
     const origStop = processedTrack.stop.bind(processedTrack);
     processedTrack.stop = () => {
       try { origStop(); } catch (_) {}
@@ -248,7 +255,6 @@
     return output;
   }
 
-  // ইকো ক্যান্সেল, নয়েজ সাপ্রেশন, অটো গেইন সব বন্ধ করে দেওয়া হচ্ছে
   function fixConstraints(constraints) {
     if (!constraints || !constraints.audio) return constraints;
 
@@ -278,7 +284,6 @@
         return stream;
       }
 
-      // ব্রাউজার যদি constraints মেনে না নেয়, আবার চেষ্টা
       stream.getAudioTracks().forEach(t => {
         try {
           t.applyConstraints({
@@ -314,13 +319,7 @@
     const c = config;
     const on = c.remoteOn;
     param(r.out.gain, on ? (c.remote / 100) * 3 : 0, r.ctx);
-    try {
-      if (on) {
-        r.el.muted = true;
-      } else {
-        r.el.muted = false;
-      }
-    } catch (_) {}
+    try { r.el.muted = on; } catch (_) {}
   }
 
   function hookRemote(el) {
@@ -365,7 +364,6 @@
     remoteMap.set(el, entry);
     remotes.add(entry);
 
-    // Instagram যেন আবার unmute করে সরাসরি জোরে বাজাতে না পারে
     el.addEventListener('volumechange', () => {
       if (config.remoteOn && !el.muted) el.muted = true;
     });
@@ -406,13 +404,12 @@
     document.addEventListener(ev, resumeAll, { passive: true, capture: true })
   );
 
-  /* ================= প্যানেল ================= */
+  /* ================= নিয়ন প্যানেল ================= */
 
   let panel = null;
   let shadow = null;
 
   const SLIDERS = [
-    ['power', 'Sound Power', 0, 100, 1],
     ['gain', 'Mic Gain', 0, 8, 1],
     ['bass', 'Bass', -6, 6, 1],
     ['voice', 'Voice', -6, 6, 1],
@@ -420,85 +417,157 @@
     ['remote', 'Others Volume', 0, 100, 1]
   ];
 
+  const volPercent = () => Math.round(config.power * 3);
+
+  function loadPos() {
+    try { return JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch (_) { return null; }
+  }
+
+  function placePanel(x, y) {
+    const w = panel.offsetWidth || 300;
+    const maxX = Math.max(0, window.innerWidth - w);
+    const maxY = Math.max(0, window.innerHeight - 50);
+    panel.style.left = Math.min(maxX, Math.max(0, x)) + 'px';
+    panel.style.top = Math.min(maxY, Math.max(0, y)) + 'px';
+  }
+
   function makePanel() {
     if (panel || !document.documentElement) return;
+
+    const logo = window.__DX_LOGO || '';
 
     panel = document.createElement('div');
     panel.id = 'dx-master-audio-panel';
     panel.style.cssText =
-      'position:fixed;z-index:2147483647;right:10px;bottom:85px;' +
-      'width:270px;max-width:calc(100vw - 20px);' +
-      'font:13px Arial,sans-serif;color:#fff;';
+      'position:fixed;z-index:2147483647;left:10px;top:130px;' +
+      'width:310px;max-width:calc(100vw - 16px);' +
+      'font:13px Arial,sans-serif;color:#fff;touch-action:none;';
 
     shadow = panel.attachShadow({ mode: 'open' });
 
     shadow.innerHTML = `
       <style>
-        * { box-sizing: border-box; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         .card {
-          background: linear-gradient(145deg, #101126f5, #200713f5);
-          border: 1px solid #ff1744;
-          border-radius: 15px;
-          padding: 12px;
-          box-shadow: 0 4px 22px #0009;
+          background: linear-gradient(150deg, #14072bee, #2a0612ee 55%, #04143aee);
+          border: 2px solid #2979ff;
+          border-radius: 20px;
+          padding: 10px;
+          animation: neon 3s ease-in-out infinite;
+        }
+        @keyframes neon {
+          0%,100% { border-color:#ff1744; box-shadow:0 0 14px #ff1744aa, inset 0 0 16px #ff174433; }
+          50%     { border-color:#2979ff; box-shadow:0 0 18px #2979ffcc, inset 0 0 18px #2979ff44; }
+        }
+        .dots { display:flex; justify-content:center; gap:6px; margin-bottom:8px; }
+        .dots i {
+          width:9px; height:9px; border-radius:50%;
+          background:#ff1744; animation: blink 1.4s infinite;
+        }
+        .dots i:nth-child(even) { background:#2979ff; animation-delay:.7s; }
+        .dots i:nth-child(3n) { animation-delay:.35s; }
+        @keyframes blink {
+          0%,100% { opacity:.25; transform:scale(.8); }
+          50%     { opacity:1; transform:scale(1.15); box-shadow:0 0 8px currentColor; }
         }
         .head {
-          display: flex; align-items: center; justify-content: space-between;
-          font-weight: 800; color: #fff; margin-bottom: 9px;
+          display:flex; align-items:center; gap:9px;
+          padding:6px 8px; margin-bottom:8px;
+          background: linear-gradient(90deg, #ffffff12, #ffffff06);
+          border:1px solid #ffffff22; border-radius:14px;
+          cursor:grab; touch-action:none; user-select:none;
         }
-        .tag { color: #ff6380; font-size: 10px; }
-        button, select {
-          background: #202449; color: #fff;
-          border: 1px solid #5262aa; border-radius: 8px;
-          padding: 7px; font-weight: 700;
+        .head:active { cursor:grabbing; }
+        .logo {
+          width:40px; height:40px; border-radius:50%; flex:none;
+          border:2px solid #ffd54a; object-fit:cover;
+          box-shadow:0 0 10px #ffd54a88;
+          background:#111 center/cover no-repeat;
         }
-        button { cursor: pointer; }
-        .row { display: flex; gap: 7px; margin: 7px 0; }
-        .row button { flex: 1; }
-        .on { background: #126b43; }
-        .off { background: #76213b; }
-        label { display: block; margin: 9px 0 3px; color: #ddd; font-size: 11px; }
-        input { width: 100%; accent-color: #ff315e; }
-        .value { float: right; color: #ff8ca4; }
-        .note { font-size: 10px; line-height: 1.4; color: #c6c6d5; margin-top: 9px; }
-        select { width: 100%; }
-        .hide { display: none; }
+        .title { flex:1; font-weight:800; font-size:13px; letter-spacing:.5px; color:#cfd8ff; text-shadow:0 0 8px #2979ff; }
+        .sub { display:block; font-size:9px; color:#ff8ca4; letter-spacing:2px; }
+        .fold { flex:none; width:32px; padding:6px 0; }
+        button {
+          font:700 12px Arial,sans-serif; color:#fff;
+          background: linear-gradient(160deg, #5b0a24, #1c1450);
+          border:1px solid #ffffff44; border-radius:12px;
+          padding:9px 8px; cursor:pointer;
+          transition: box-shadow .15s, background .15s, transform .1s, border-color .15s;
+        }
+        button:active { transform:scale(.95); }
+        button.glow, button.flash {
+          background: linear-gradient(160deg, #1565ff, #00b0ff);
+          border-color:#9fd0ff;
+          box-shadow:0 0 12px #2979ff, 0 0 26px #2979ffaa;
+        }
+        .row { display:flex; gap:7px; margin:7px 0; flex-wrap:wrap; justify-content:center; }
+        .row button { flex:1 1 auto; }
+        .big button { font-size:14px; padding:12px 6px; }
+        .vol {
+          text-align:center; font-size:20px; font-weight:800; margin:8px 0 2px;
+          color:#9bb8ff; text-shadow:0 0 10px #2979ff;
+        }
+        .label {
+          text-align:center; font-size:11px; letter-spacing:4px;
+          color:#7f9cff; margin:12px 0 4px;
+        }
+        .bar { height:6px; border-radius:6px; background:#0a0f2c; border:1px solid #2979ff66; overflow:hidden; margin:6px 0; }
+        .bar b { display:block; height:100%; width:0; background:linear-gradient(90deg,#ff1744,#2979ff); transition:width .2s; }
+        .sl { margin:8px 0 2px; font-size:11px; color:#ddd; display:flex; justify-content:space-between; }
+        .sl span:last-child { color:#8ec5ff; }
+        input[type=range] { width:100%; accent-color:#2979ff; }
+        #body { max-height:62vh; overflow-y:auto; overflow-x:hidden; padding-right:2px; }
+        .hide { display:none; }
+        .adv { display:none; }
+        .adv.show { display:block; }
       </style>
 
       <div class="card">
-        <div class="head">
-          <span>👑 DX MASTER VPN KING</span>
-          <span class="tag">VOICE PANEL</span>
-        </div>
+        <div class="dots">${'<i></i>'.repeat(13)}</div>
 
-        <div class="row">
-          <button id="power">SOUND ON</button>
-          <button id="mute">MIC LIVE</button>
-          <button id="fold">−</button>
+        <div class="head" id="drag">
+          <img class="logo" id="logo" alt="">
+          <div class="title">👑 DX MASTER VPN KING 👑<span class="sub">VOICE PANEL • DRAG</span></div>
+          <button class="fold" id="fold">−</button>
         </div>
 
         <div id="body">
-          <div class="row">
-            <button id="rlim">OTHERS LIMIT ON</button>
+          <div class="row big">
+            <button id="boost" data-act="boost">🔊 বুস্ট ON</button>
+            <button id="mute" data-act="mute">🎙️ মিউট OFF</button>
           </div>
 
-          <label>Voice Profile</label>
-          <select id="profile">
-            ${Object.keys(PROFILES).map(x => `<option>${x}</option>`).join('')}
-          </select>
+          <div class="vol" id="vol">🔊 VOLUME 180%</div>
+          <div class="bar"><b id="volbar"></b></div>
 
-          ${SLIDERS.map(([id, title, min, max, step]) => `
-            <label>
-              ${title}
-              <span class="value" id="v-${id}"></span>
-            </label>
-            <input id="s-${id}" type="range" min="${min}" max="${max}" step="${step}">
-          `).join('')}
+          <div class="row">
+            <button data-act="volm" data-flash>− VOL</button>
+            <button data-act="volp" data-flash>VOL +</button>
+          </div>
+          <div class="row">
+            <button data-act="gainm" data-flash>− GAIN</button>
+            <button data-act="gainp" data-flash>GAIN +</button>
+          </div>
 
-          <div class="note">
-            এই প্যানেল আপনার মাইকের আওয়াজ জোরে করে এবং ইকো/অটো-গেইন বন্ধ রাখে।
-            "Others Volume" দিয়ে অন্যদের আওয়াজ কমিয়ে রাখলে তারা যত জোরেই
-            কথা বলুক আপনার আওয়াজ চাপা পড়বে না। হেডফোন ব্যবহার করলে সবচেয়ে ভালো।
+          <div class="label">PRESET</div>
+          <div class="row">
+            ${Object.keys(PRESETS).map(k => `<button data-preset="${k}">${k}</button>`).join('')}
+          </div>
+
+          <div class="label">VOICE PROFILE</div>
+          <div class="row">
+            ${Object.keys(PROFILES).map(k => `<button data-profile="${k}">${k}</button>`).join('')}
+          </div>
+
+          <div class="label">ADVANCED</div>
+          <div class="row"><button id="advbtn" data-act="adv">⚙️ সেটিংস</button>
+          <button id="rlim" data-act="rlim">OTHERS LIMIT ON</button></div>
+
+          <div class="adv" id="adv">
+            ${SLIDERS.map(([id, title, min, max, step]) => `
+              <div class="sl"><span>${title}</span><span id="v-${id}"></span></div>
+              <input id="s-${id}" type="range" min="${min}" max="${max}" step="${step}">
+            `).join('')}
           </div>
         </div>
       </div>
@@ -506,22 +575,41 @@
 
     document.documentElement.appendChild(panel);
 
-    shadow.getElementById('power').onclick =
-      () => saveConfig({ enabled: !config.enabled });
+    const logoEl = shadow.getElementById('logo');
+    if (logo) logoEl.src = logo; else logoEl.style.display = 'none';
 
-    shadow.getElementById('mute').onclick =
-      () => saveConfig({ muted: !config.muted });
-
-    shadow.getElementById('rlim').onclick =
-      () => saveConfig({ remoteOn: !config.remoteOn });
-
-    shadow.getElementById('fold').onclick =
-      () => shadow.getElementById('body').classList.toggle('hide');
-
-    shadow.getElementById('profile').onchange = event => {
-      const profile = PROFILES[event.target.value];
-      saveConfig({ profile: event.target.value, ...profile });
+    const flash = btn => {
+      btn.classList.add('flash');
+      setTimeout(() => btn.classList.remove('flash'), 350);
     };
+
+    shadow.getElementById('fold').onclick = () =>
+      shadow.getElementById('body').classList.toggle('hide');
+
+    shadow.addEventListener('click', e => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+
+      const act = btn.dataset.act;
+      if (btn.hasAttribute('data-flash')) flash(btn);
+
+      if (act === 'boost') saveConfig({ enabled: !config.enabled });
+      else if (act === 'mute') saveConfig({ muted: !config.muted });
+      else if (act === 'rlim') saveConfig({ remoteOn: !config.remoteOn });
+      else if (act === 'volp') saveConfig({ power: config.power + 5, preset: '' });
+      else if (act === 'volm') saveConfig({ power: config.power - 5, preset: '' });
+      else if (act === 'gainp') saveConfig({ gain: config.gain + 1, preset: '' });
+      else if (act === 'gainm') saveConfig({ gain: config.gain - 1, preset: '' });
+      else if (act === 'adv') {
+        const adv = shadow.getElementById('adv');
+        adv.classList.toggle('show');
+        btn.classList.toggle('glow', adv.classList.contains('show'));
+      } else if (btn.dataset.preset) {
+        saveConfig({ preset: btn.dataset.preset, ...PRESETS[btn.dataset.preset] });
+      } else if (btn.dataset.profile) {
+        saveConfig({ profile: btn.dataset.profile, preset: '', ...PROFILES[btn.dataset.profile] });
+      }
+    });
 
     SLIDERS.forEach(([key]) => {
       shadow.getElementById('s-' + key).oninput = event => {
@@ -529,32 +617,76 @@
       };
     });
 
+    /* ---- সরানোর (drag) অংশ ---- */
+    const drag = shadow.getElementById('drag');
+    let dragging = false, offX = 0, offY = 0;
+
+    drag.addEventListener('pointerdown', e => {
+      if (e.target.closest('button')) return;
+      dragging = true;
+      const r = panel.getBoundingClientRect();
+      offX = e.clientX - r.left;
+      offY = e.clientY - r.top;
+      try { drag.setPointerCapture(e.pointerId); } catch (_) {}
+      e.preventDefault();
+    });
+
+    drag.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      placePanel(e.clientX - offX, e.clientY - offY);
+    });
+
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      try {
+        localStorage.setItem(POS_KEY, JSON.stringify({
+          x: parseInt(panel.style.left, 10) || 0,
+          y: parseInt(panel.style.top, 10) || 0
+        }));
+      } catch (_) {}
+    };
+    drag.addEventListener('pointerup', endDrag);
+    drag.addEventListener('pointercancel', endDrag);
+
+    const saved = loadPos();
+    if (saved) placePanel(saved.x, saved.y);
+
+    window.addEventListener('resize', () =>
+      placePanel(parseInt(panel.style.left, 10) || 0, parseInt(panel.style.top, 10) || 0));
+
     updatePanel();
   }
 
   function updatePanel() {
     if (!shadow) return;
     const c = config;
+    const $ = id => shadow.getElementById(id);
 
-    const power = shadow.getElementById('power');
-    power.textContent = c.enabled ? 'SOUND ON' : 'SOUND OFF';
-    power.className = c.enabled ? 'on' : 'off';
+    const boost = $('boost');
+    boost.textContent = c.enabled ? '🔊 বুস্ট ON' : '🔇 বুস্ট OFF';
+    boost.classList.toggle('glow', c.enabled);
 
-    const mute = shadow.getElementById('mute');
-    mute.textContent = c.muted ? 'MIC MUTED' : 'MIC LIVE';
-    mute.className = c.muted ? 'off' : 'on';
+    const mute = $('mute');
+    mute.textContent = c.muted ? '🎙️ মিউট ON' : '🎙️ মিউট OFF';
+    mute.classList.toggle('glow', c.muted);
 
-    const rlim = shadow.getElementById('rlim');
+    const rlim = $('rlim');
     rlim.textContent = c.remoteOn ? 'OTHERS LIMIT ON' : 'OTHERS LIMIT OFF';
-    rlim.className = c.remoteOn ? 'on' : 'off';
+    rlim.classList.toggle('glow', c.remoteOn);
 
-    const profile = shadow.getElementById('profile');
-    if (profile) profile.value = c.profile;
+    $('vol').textContent = '🔊 VOLUME ' + volPercent() + '%';
+    $('volbar').style.width = Math.min(100, c.power) + '%';
+
+    shadow.querySelectorAll('[data-preset]').forEach(b =>
+      b.classList.toggle('glow', b.dataset.preset === c.preset));
+    shadow.querySelectorAll('[data-profile]').forEach(b =>
+      b.classList.toggle('glow', b.dataset.profile === c.profile));
 
     SLIDERS.forEach(([key]) => {
-      const input = shadow.getElementById('s-' + key);
-      const value = shadow.getElementById('v-' + key);
-      if (input) input.value = c[key];
+      const input = $('s-' + key);
+      const value = $('v-' + key);
+      if (input && input !== shadow.activeElement) input.value = c[key];
       if (value) value.textContent = String(c[key]);
     });
   }
