@@ -1,29 +1,29 @@
 (function () {
   if (window.__dxReady) return; window.__dxReady = true;
   const BRAND = '👑 DX MASTER VPN KING 👑';
-  const KEY = 'dx_cfg_v4';
-  const DEF = { enabled:true, mute:false, gainDb:14, loudness:1.6, maxBoost:4, vol:100, drive:0.15,
+  const KEY = 'dx_cfg_v5';
+  const DEF = { enabled:true, mute:false, gainDb:20, loudness:1.6, maxBoost:4, vol:200, drive:0.15,
     thresholdDb:-32, knee:30, ratio:6, attack:0.003, release:0.1, lowShelfDb:4, presenceDb:4,
     highShelfDb:1, air:8, gate:-80, limiterDb:-2, sustain:true, sustainTargetDb:-12, sustainMaxGain:3,
     forceRawMic:false };
 
   const PRESETS = {
-    ROYAL:{gainDb:14,loudness:1.6,maxBoost:4,vol:100,drive:0.15,thresholdDb:-32,ratio:6,limiterDb:-2,presenceDb:4,lowShelfDb:4,highShelfDb:1,air:8,sustainTargetDb:-12,sustainMaxGain:3},
-    LORD:{gainDb:18,loudness:2,maxBoost:6,vol:110,drive:0.25,thresholdDb:-34,ratio:8,limiterDb:-1.5,presenceDb:5,lowShelfDb:5,highShelfDb:2,air:10,sustainTargetDb:-10,sustainMaxGain:4},
-    TITAN:{gainDb:24,loudness:2.5,maxBoost:8,vol:130,drive:0.4,thresholdDb:-38,ratio:10,limiterDb:-1,presenceDb:6,lowShelfDb:6,highShelfDb:3,air:12,sustainTargetDb:-8,sustainMaxGain:5},
-    KING:{gainDb:30,loudness:3,maxBoost:10,vol:160,drive:0.6,thresholdDb:-42,ratio:12,limiterDb:-1,presenceDb:7,lowShelfDb:7,highShelfDb:4,air:15,sustainTargetDb:-6,sustainMaxGain:6}
+    ROYAL:{gainDb:20,loudness:1.6,maxBoost:4,vol:200,drive:0.15,thresholdDb:-32,ratio:6,limiterDb:-2,presenceDb:4,lowShelfDb:4,highShelfDb:1,air:8,sustainTargetDb:-12,sustainMaxGain:3},
+    LORD:{gainDb:24,loudness:2,maxBoost:6,vol:220,drive:0.25,thresholdDb:-34,ratio:8,limiterDb:-1.5,presenceDb:5,lowShelfDb:5,highShelfDb:2,air:10,sustainTargetDb:-10,sustainMaxGain:4},
+    TITAN:{gainDb:30,loudness:2.5,maxBoost:8,vol:260,drive:0.4,thresholdDb:-38,ratio:10,limiterDb:-1,presenceDb:6,lowShelfDb:6,highShelfDb:3,air:12,sustainTargetDb:-8,sustainMaxGain:5},
+    KING:{gainDb:36,loudness:3,maxBoost:10,vol:320,drive:0.6,thresholdDb:-42,ratio:12,limiterDb:-1,presenceDb:7,lowShelfDb:7,highShelfDb:4,air:15,sustainTargetDb:-6,sustainMaxGain:6}
   };
   const PROFILES = {
-    Clear:{gainDb:8,loudness:1.2,drive:0.1,thresholdDb:-24,ratio:4,lowShelfDb:2,presenceDb:4,highShelfDb:1,limiterDb:-2},
-    Warm:{gainDb:7,loudness:1.1,drive:0.18,thresholdDb:-26,ratio:5,lowShelfDb:5,presenceDb:2,highShelfDb:0,limiterDb:-2},
-    Deep:{gainDb:7,loudness:1.1,drive:0.12,thresholdDb:-25,ratio:5,lowShelfDb:8,presenceDb:1,highShelfDb:-1,limiterDb:-2},
-    Boom:{gainDb:6,loudness:1.1,drive:0.16,thresholdDb:-27,ratio:6,lowShelfDb:10,presenceDb:0,highShelfDb:-2,limiterDb:-2},
-    Radio:{gainDb:8,loudness:1.15,drive:0.2,thresholdDb:-28,ratio:6,lowShelfDb:4,presenceDb:5,highShelfDb:1,limiterDb:-2},
-    BassVoice:{gainDb:6,loudness:1.05,drive:0.1,thresholdDb:-25,ratio:5,lowShelfDb:9,presenceDb:-1,highShelfDb:-2,limiterDb:-2},
-    Smooth:{gainDb:7,loudness:1.05,drive:0.08,thresholdDb:-23,ratio:4,lowShelfDb:4,presenceDb:2,highShelfDb:0,limiterDb:-2},
-    LoudClean:{gainDb:10,loudness:1.15,drive:0.08,thresholdDb:-30,ratio:7,lowShelfDb:3,presenceDb:3,highShelfDb:1,limiterDb:-1.5},
-    Stage:{gainDb:9,loudness:1.15,drive:0.14,thresholdDb:-30,ratio:7,lowShelfDb:6,presenceDb:4,highShelfDb:0,limiterDb:-1.5},
-    DeepBoom:{gainDb:7,loudness:1.1,drive:0.12,thresholdDb:-26,ratio:6,lowShelfDb:12,presenceDb:1,highShelfDb:-2,limiterDb:-2}
+    Clear:{gainDb:14,loudness:1.2,drive:0.1,thresholdDb:-24,ratio:4,lowShelfDb:2,presenceDb:4,highShelfDb:1,limiterDb:-2},
+    Warm:{gainDb:13,loudness:1.1,drive:0.18,thresholdDb:-26,ratio:5,lowShelfDb:5,presenceDb:2,highShelfDb:0,limiterDb:-2},
+    Deep:{gainDb:13,loudness:1.1,drive:0.12,thresholdDb:-25,ratio:5,lowShelfDb:8,presenceDb:1,highShelfDb:-1,limiterDb:-2},
+    Boom:{gainDb:12,loudness:1.1,drive:0.16,thresholdDb:-27,ratio:6,lowShelfDb:10,presenceDb:0,highShelfDb:-2,limiterDb:-2},
+    Radio:{gainDb:14,loudness:1.15,drive:0.2,thresholdDb:-28,ratio:6,lowShelfDb:4,presenceDb:5,highShelfDb:1,limiterDb:-2},
+    BassVoice:{gainDb:12,loudness:1.05,drive:0.1,thresholdDb:-25,ratio:5,lowShelfDb:9,presenceDb:-1,highShelfDb:-2,limiterDb:-2},
+    Smooth:{gainDb:13,loudness:1.05,drive:0.08,thresholdDb:-23,ratio:4,lowShelfDb:4,presenceDb:2,highShelfDb:0,limiterDb:-2},
+    LoudClean:{gainDb:16,loudness:1.15,drive:0.08,thresholdDb:-30,ratio:7,lowShelfDb:3,presenceDb:3,highShelfDb:1,limiterDb:-1.5},
+    Stage:{gainDb:15,loudness:1.15,drive:0.14,thresholdDb:-30,ratio:7,lowShelfDb:6,presenceDb:4,highShelfDb:0,limiterDb:-1.5},
+    DeepBoom:{gainDb:13,loudness:1.1,drive:0.12,thresholdDb:-26,ratio:6,lowShelfDb:12,presenceDb:1,highShelfDb:-2,limiterDb:-2}
   };
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, Number.isFinite(+v) ? +v : a));
@@ -288,7 +288,7 @@
     pan.appendChild(label('PRESET'));
     pan.appendChild(row(...Object.keys(PRESETS).map(k => mk(k, '', () => set(PRESETS[k])))));
     pan.appendChild(label('VOICE PROFILE'));
-    pan.appendChild(row(...Object.keys(PROFILES).map(k => mk(k, '', () => set(Object.assign({ vol: 100, air: 15 }, PROFILES[k]))))));
+    pan.appendChild(row(...Object.keys(PROFILES).map(k => mk(k, '', () => set(Object.assign({ vol: 200, air: 15 }, PROFILES[k]))))));
     pan.appendChild(label('ADVANCED'));
     pan.appendChild(row(bSu, bRaw));
 
@@ -310,62 +310,46 @@
       sliders.forEach(s => { s.inp.value = C[s.k]; s.out.textContent = String(C[s.k]); });
       bOn.textContent = C.enabled ? '🔊 বুস্ট ON' : '🔈 বুস্ট OFF'; bOn.className = 'big' + (C.enabled ? ' on' : '');
       bMu.textContent = C.mute ? '🔇 মিউট ON' : '🎙 মিউট OFF'; bMu.className = 'big' + (C.mute ? ' on' : '');
-      bSu.textContent = 'SUSTAIN ' + (C.sustain ? 'ON' : 'OFF'); bSu.className = C.sustain ? 'on' : '';
-      bRaw.textContent = 'RAW MIC ' + (C.forceRawMic ? 'ON' : 'OFF'); bRaw.className = C.forceRawMic ? 'on' : '';
+      bSu.textContent = C.sustain ? '♾ সাস্টেইন ON' : '♾ সাস্টেইন OFF'; bSu.className = C.sustain ? 'on' : '';
+      bRaw.textContent = C.forceRawMic ? '🎤 RAW মাইক ON' : '🎤 RAW মাইক OFF'; bRaw.className = C.forceRawMic ? 'on' : '';
       volTxt.textContent = '🔊 VOLUME ' + C.vol + '%';
     }
     refresh();
 
-    // বাটন: ট্যাপ করলে প্যানেল খোলে/বন্ধ হয়, টেনে সরানো যায়
-    let drag = false, moved = false, sx = 0, sy = 0, bx = 0, by = 0;
+    root.appendChild(wm); root.appendChild(btn); root.appendChild(pan);
+
+    /* ভাসমান বাটন: টেনে সরানো যাবে, ট্যাপ করলে প্যানেল খুলবে/বন্ধ হবে */
+    let sx = 0, sy = 0, ox = 0, oy = 0, moved = false, down = false;
     btn.addEventListener('pointerdown', e => {
-      drag = true; moved = false; sx = e.clientX; sy = e.clientY;
-      const r = btn.getBoundingClientRect(); bx = r.left; by = r.top;
-      try { btn.setPointerCapture(e.pointerId); } catch (x) {}
+      down = true; moved = false; sx = e.clientX; sy = e.clientY;
+      const r = btn.getBoundingClientRect(); ox = r.left; oy = r.top;
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
     });
     btn.addEventListener('pointermove', e => {
-      if (!drag) return;
+      if (!down) return;
       const dx = e.clientX - sx, dy = e.clientY - sy;
       if (Math.abs(dx) + Math.abs(dy) > 8) moved = true;
       if (moved) {
+        btn.style.left = clamp(ox + dx, 0, window.innerWidth - 60) + 'px';
+        btn.style.top = clamp(oy + dy, 0, window.innerHeight - 60) + 'px';
         btn.style.right = 'auto';
-        btn.style.left = clamp(bx + dx, 0, window.innerWidth - 60) + 'px';
-        btn.style.top = clamp(by + dy, 0, window.innerHeight - 60) + 'px';
       }
     });
     btn.addEventListener('pointerup', () => {
-      drag = false;
-      if (!moved) pan.style.display = pan.style.display === 'block' ? 'none' : 'block';
+      down = false;
+      if (!moved) { pan.style.display = pan.style.display === 'block' ? 'none' : 'block'; refresh(); }
     });
+    btn.addEventListener('pointercancel', () => { down = false; });
 
-    // লেভেল মিটার
+    /* ভলিউম মিটার */
     setInterval(() => {
       if (pan.style.display !== 'block') return;
-      bar.style.width = clamp((lastIn + 70) / 70 * 100, 0, 100) + '%';
-    }, 120);
-
-    root.appendChild(wm); root.appendChild(btn); root.appendChild(pan);
+      bar.style.width = clamp((lastIn + 60) / 60 * 100, 0, 100) + '%';
+    }, 100);
   }
 
-  /* ---------- ডেস্কটপ মোডে জুম আউট চালু (মোবাইল মোডে কিছু করে না) ---------- */
-  (function fixZoom() {
-    if (/Mobile/i.test(navigator.userAgent)) return;
-    const setVp = () => {
-      let m = document.querySelector('meta[name=viewport]');
-      if (!m) {
-        m = document.createElement('meta');
-        m.name = 'viewport';
-        (document.head || document.documentElement).appendChild(m);
-      }
-      const want = 'width=1280, initial-scale=0.3, minimum-scale=0.1, maximum-scale=5, user-scalable=yes';
-      if (m.getAttribute('content') !== want) m.setAttribute('content', want);
-    };
-    setVp();
-    document.addEventListener('DOMContentLoaded', setVp);
-    setInterval(setVp, 1500);
-  })();
-
+  /* ---------- চালু করা ---------- */
   mountUI();
   document.addEventListener('DOMContentLoaded', mountUI);
-  setInterval(mountUI, 1000);
+  setInterval(mountUI, 1500);
 })();
