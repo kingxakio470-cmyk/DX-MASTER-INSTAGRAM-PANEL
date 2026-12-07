@@ -4,11 +4,15 @@ import android.Manifest;
 import android.animation.ArgbEvaluator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.content.Context;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.Base64;
@@ -31,7 +35,9 @@ import androidx.webkit.WebViewFeature;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 public class MainActivity extends Activity {
     static final String HOME = "https://www.instagram.com/";
@@ -42,6 +48,10 @@ public class MainActivity extends Activity {
     WebView w;
     String js = "";
     ValueAnimator neon;
+    AudioManager am;
+    int oldMode = AudioManager.MODE_NORMAL;
+    boolean oldSpeaker = false;
+    boolean audioSet = false;
 
     int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
@@ -84,11 +94,62 @@ public class MainActivity extends Activity {
         }
     }
 
+    // কলের জন্য অডিও মোড চালু
+    void startCallAudio() {
+        try {
+            if (am == null) return;
+            if (!audioSet) {
+                oldMode = am.getMode();
+                oldSpeaker = am.isSpeakerphoneOn();
+                audioSet = true;
+            }
+            am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            am.setSpeakerphoneOn(true);
+            am.setMicrophoneMute(false);
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
+            int cur = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
+            if (cur < max / 2) {
+                am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, max / 2 + 1, 0);
+            }
+        } catch (Exception e) {
+            // ignore
+        }
+    }
+
+    void stopCallAudio() {
+        try {
+            if (am != null && audioSet) {
+                am.setSpeakerphoneOn(oldSpeaker);
+                am.setMode(oldMode);
+                audioSet = false;
+            }
+        } catch (Exception e) {
+            // ignore
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+
+        am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
+
+        // মাইক + ক্যামেরা (+ ব্লুটুথ হেডফোন) পারমিশন
+        List<String> perms = new ArrayList<>();
+        perms.add(Manifest.permission.RECORD_AUDIO);
+        perms.add(Manifest.permission.CAMERA);
+        if (Build.VERSION.SDK_INT >= 31) {
+            perms.add("android.permission.BLUETOOTH_CONNECT");
+        }
+        List<String> need = new ArrayList<>();
+        for (String p : perms) {
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
+        }
+        if (!need.isEmpty()) {
+            requestPermissions(need.toArray(new String[0]), 1);
+        }
 
         String logo64 = readAsset("logo.png", true);
         js = "window.__DX_LOGO='data:image/png;base64," + logo64 + "';\n" + readAsset("inject.js", false);
@@ -113,7 +174,7 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             // logo missing: ignore
         }
-        GradientDrawable ring = new GradientDrawable();
+        final GradientDrawable ring = new GradientDrawable();
         ring.setShape(GradientDrawable.OVAL);
         ring.setStroke(dp(2), RED);
         iv.setBackground(ring);
@@ -137,7 +198,6 @@ public class MainActivity extends Activity {
         bar.addView(neonButton("🔄", v -> w.reload()));
         root.addView(bar);
 
-        // লাল-নীল জ্বলজ্বলে লাইন
         final View strip = new View(this);
         root.addView(strip, new LinearLayout.LayoutParams(-1, dp(3)));
 
@@ -164,7 +224,11 @@ public class MainActivity extends Activity {
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
+        s.setSupportMultipleWindows(false);
+        s.setAllowFileAccess(false);
         s.setUserAgentString("Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36");
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
@@ -185,13 +249,29 @@ public class MainActivity extends Activity {
                 v.evaluateJavascript(js, null);
             }
         });
+
         w.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(final PermissionRequest r) {
-                runOnUiThread(() -> r.grant(r.getResources()));
+                runOnUiThread(() -> {
+                    r.grant(r.getResources());
+                    startCallAudio();
+                });
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest r) {
+                runOnUiThread(() -> stopCallAudio());
             }
         });
+
         w.loadUrl(LOGIN);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (w != null) w.onResume();
     }
 
     @Override
@@ -203,6 +283,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (neon != null) neon.cancel();
+        stopCallAudio();
+        if (w != null) w.destroy();
         super.onDestroy();
     }
 }
