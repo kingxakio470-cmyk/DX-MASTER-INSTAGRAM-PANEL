@@ -9,10 +9,14 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
+import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.util.Base64;
 import android.view.Gravity;
@@ -36,8 +40,8 @@ import androidx.webkit.WebViewFeature;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.util.Collections;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public class MainActivity extends Activity {
@@ -64,6 +68,31 @@ public class MainActivity extends Activity {
     private int previousAudioMode = AudioManager.MODE_NORMAL;
     private boolean previousSpeakerState = false;
     private boolean audioRoutingActive = false;
+
+    private AudioFocusRequest focusRequest;
+    private final Handler keeper = new Handler(Looper.getMainLooper());
+
+    private final AudioManager.OnAudioFocusChangeListener focusListener =
+            change -> {
+                // ফোকাস হারালেও কিছু করব না, সাউন্ড চালু থাকবে
+            };
+
+    // প্রতি ২ সেকেন্ডে অডিও মোড ঠিক আছে কিনা দেখে
+    private final Runnable keepAlive = new Runnable() {
+        @Override
+        public void run() {
+            if (audioRoutingActive && audioManager != null) {
+                try {
+                    if (audioManager.getMode() != AudioManager.MODE_IN_COMMUNICATION) {
+                        audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                    }
+                    routeToBestDevice();
+                } catch (Exception ignored) {
+                }
+                keeper.postDelayed(this, 2000);
+            }
+        }
+    };
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
@@ -145,14 +174,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void loadInjectedScript() {
-        String script = injectedJs;
-
-        if (!script.isEmpty() && webView != null) {
-            webView.evaluateJavascript(script, null);
-        }
-    }
-
     private void applyPageZoom() {
         if (webView == null) return;
 
@@ -209,26 +230,11 @@ public class MainActivity extends Activity {
         ).show();
     }
 
+    // ================= পারমিশন =================
+
     private boolean hasPermission(String permission) {
         return Build.VERSION.SDK_INT < 23 ||
                 checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
-    }
-
-    private boolean hasRequiredWebPermissions(PermissionRequest request) {
-        for (String resource : request.getResources()) {
-
-            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)
-                    && !hasPermission(Manifest.permission.RECORD_AUDIO)) {
-                return false;
-            }
-
-            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)
-                    && !hasPermission(Manifest.permission.CAMERA)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private void requestAndroidPermissionsFor(PermissionRequest request) {
@@ -305,21 +311,26 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ================= কলের অডিও =================
+
+    private boolean isHeadsetType(int type) {
+        return type == AudioDeviceInfo.TYPE_WIRED_HEADSET
+                || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                || type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                || type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                || (Build.VERSION.SDK_INT >= 26
+                && type == AudioDeviceInfo.TYPE_USB_HEADSET)
+                || (Build.VERSION.SDK_INT >= 31
+                && type == AudioDeviceInfo.TYPE_BLE_HEADSET);
+    }
+
     private boolean hasHeadsetConnected() {
         if (audioManager == null) return false;
 
         try {
             for (AudioDeviceInfo device :
                     audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-
-                int type = device.getType();
-
-                if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET
-                        || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
-                        || type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
-                        || type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-                        || (Build.VERSION.SDK_INT >= 26
-                        && type == AudioDeviceInfo.TYPE_USB_HEADSET)) {
+                if (isHeadsetType(device.getType())) {
                     return true;
                 }
             }
@@ -327,6 +338,88 @@ public class MainActivity extends Activity {
         }
 
         return false;
+    }
+
+    // হেডফোন থাকলে হেডফোন, না থাকলে স্পিকার
+    private void routeToBestDevice() {
+        if (audioManager == null) return;
+
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                AudioDeviceInfo headset = null;
+                AudioDeviceInfo speaker = null;
+
+                for (AudioDeviceInfo device :
+                        audioManager.getAvailableCommunicationDevices()) {
+
+                    int type = device.getType();
+
+                    if (isHeadsetType(type) && headset == null) {
+                        headset = device;
+                    }
+
+                    if (type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+                        speaker = device;
+                    }
+                }
+
+                AudioDeviceInfo target = headset != null ? headset : speaker;
+
+                if (target != null) {
+                    audioManager.setCommunicationDevice(target);
+                }
+            } else {
+                boolean speakerWanted = !hasHeadsetConnected();
+
+                if (audioManager.isSpeakerphoneOn() != speakerWanted) {
+                    audioManager.setSpeakerphoneOn(speakerWanted);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void requestCallAudioFocus() {
+        if (audioManager == null) return;
+
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (focusRequest == null) {
+                    focusRequest = new AudioFocusRequest.Builder(
+                            AudioManager.AUDIOFOCUS_GAIN)
+                            .setAudioAttributes(
+                                    new AudioAttributes.Builder()
+                                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                            .build())
+                            .setOnAudioFocusChangeListener(focusListener)
+                            .build();
+                }
+
+                audioManager.requestAudioFocus(focusRequest);
+            } else {
+                audioManager.requestAudioFocus(
+                        focusListener,
+                        AudioManager.STREAM_VOICE_CALL,
+                        AudioManager.AUDIOFOCUS_GAIN);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void abandonCallAudioFocus() {
+        if (audioManager == null) return;
+
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (focusRequest != null) {
+                    audioManager.abandonAudioFocusRequest(focusRequest);
+                }
+            } else {
+                audioManager.abandonAudioFocus(focusListener);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void startCallAudioRouting() {
@@ -337,13 +430,18 @@ public class MainActivity extends Activity {
                 previousAudioMode = audioManager.getMode();
                 previousSpeakerState = audioManager.isSpeakerphoneOn();
                 audioRoutingActive = true;
+
+                keeper.removeCallbacks(keepAlive);
+                keeper.postDelayed(keepAlive, 2000);
             }
 
-            audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            requestCallAudioFocus();
 
-            // হেডফোন থাকলে সেটি ব্যবহার হবে।
-            // হেডফোন না থাকলে স্পিকার চালু হবে।
-            audioManager.setSpeakerphoneOn(!hasHeadsetConnected());
+            audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            routeToBestDevice();
+
+            // কলের সময় ভলিউম বাটন কলের ভলিউম বদলাবে
+            setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
 
         } catch (Exception ignored) {
         }
@@ -352,14 +450,25 @@ public class MainActivity extends Activity {
     private void stopCallAudioRouting() {
         if (audioManager == null || !audioRoutingActive) return;
 
+        audioRoutingActive = false;
+        keeper.removeCallbacks(keepAlive);
+
         try {
-            audioManager.setSpeakerphoneOn(previousSpeakerState);
+            if (Build.VERSION.SDK_INT >= 31) {
+                audioManager.clearCommunicationDevice();
+            } else {
+                audioManager.setSpeakerphoneOn(previousSpeakerState);
+            }
+
             audioManager.setMode(previousAudioMode);
         } catch (Exception ignored) {
         }
 
-        audioRoutingActive = false;
+        abandonCallAudioFocus();
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
     }
+
+    // ================= অ্যাপ শুরু =================
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -376,8 +485,10 @@ public class MainActivity extends Activity {
 
         String logo64 = readAsset("logo.png", true);
 
+        // আগে অডিও হুক (dx_audio.js), তারপর বাকি প্যানেল (inject.js)
         injectedJs =
                 "window.__DX_LOGO='data:image/png;base64," + logo64 + "';\n"
+                        + readAsset("dx_audio.js", false) + "\n;\n"
                         + readAsset("inject.js", false);
 
         LinearLayout root = new LinearLayout(this);
@@ -510,7 +621,7 @@ public class MainActivity extends Activity {
             WebViewCompat.addDocumentStartJavaScript(
                     webView,
                     injectedJs,
-                    Collections.singleton("https://www.instagram.com/*")
+                    Collections.singleton("https://www.instagram.com")
             );
         }
 
@@ -570,8 +681,6 @@ public class MainActivity extends Activity {
                     if (pendingWebPermission == request) {
                         pendingWebPermission = null;
                     }
-
-                    stopCallAudioRouting();
                 });
             }
         });
@@ -586,11 +695,16 @@ public class MainActivity extends Activity {
         if (webView != null) {
             webView.onResume();
         }
+
+        if (audioRoutingActive) {
+            startCallAudioRouting();
+        }
     }
 
     @Override
     protected void onPause() {
-        if (webView != null) {
+        // কল চলার সময় WebView থামালে সাউন্ড বন্ধ হয়ে যায়, তাই থামানো হচ্ছে না
+        if (webView != null && !audioRoutingActive) {
             webView.onPause();
         }
 
@@ -609,6 +723,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         stopCallAudioRouting();
+        keeper.removeCallbacksAndMessages(null);
 
         if (webView != null) {
             webView.stopLoading();
