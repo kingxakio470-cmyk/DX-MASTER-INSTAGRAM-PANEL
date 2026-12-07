@@ -55,11 +55,12 @@ public class MainActivity extends Activity {
     // সাউন্ড বুস্ট (মিলিবেল). 1000 = ~10dB. বেশি দিলে সাউন্ড ফাটতে পারে
     static final int BOOST_MB = 2000;
 
-    // ডেস্কটপ মোডে জুম লক খুলে দেওয়া + পেজ ছোট করে দেখানো
+    // জুম লক খুলে দেওয়া (Instagram জুম বন্ধ করে রাখে)
     static final String JS_VIEWPORT =
             "(function(){"
-                    + "if(!/X11/.test(navigator.userAgent))return;"
-                    + "var C='width=1100, initial-scale=0.35, minimum-scale=0.05, maximum-scale=10, user-scalable=yes';"
+                    + "var D=/X11/.test(navigator.userAgent);"
+                    + "var C=D?'width=1100, minimum-scale=0.05, maximum-scale=10, user-scalable=yes'"
+                    + ":'width=device-width, initial-scale=1, minimum-scale=0.1, maximum-scale=10, user-scalable=yes';"
                     + "function f(){"
                     + "var m=document.querySelector('meta[name=viewport]');"
                     + "if(!m){m=document.createElement('meta');m.name='viewport';"
@@ -79,6 +80,7 @@ public class MainActivity extends Activity {
     boolean oldSpeaker = false;
     boolean audioSet = false;
     boolean desktop = true; // অ্যাপ খুললেই ডেস্কটপ মোড
+    float pageZoom = 1.0f;  // পেজ জুম (১.০ = স্বাভাবিক, ০.৫ = অর্ধেক ছোট)
     Button modeBtn;
     PermissionRequest pendingReq;
 
@@ -133,15 +135,22 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    // পেজ ছোট/বড় করা (CSS zoom, Instagram আটকাতে পারে না)
+    void applyZoom() {
+        if (w == null) return;
+        String z = String.valueOf(pageZoom);
+        w.evaluateJavascript("(function(){"
+                + "window.__dxZ=" + z + ";"
+                + "if(document.documentElement)document.documentElement.style.zoom=window.__dxZ;"
+                + "if(!window.__dxZi){window.__dxZi=setInterval(function(){"
+                + "if(document.documentElement)document.documentElement.style.zoom=window.__dxZ;},700);}"
+                + "})();", null);
+    }
+
     void zoom(float factor) {
-        try {
-            w.zoomBy(factor);
-        } catch (Exception e) {
-            // zoomBy না চললে টেক্সট সাইজ বদলাও
-            WebSettings s = w.getSettings();
-            int t = (int) (s.getTextZoom() * factor);
-            s.setTextZoom(Math.max(30, Math.min(300, t)));
-        }
+        pageZoom = Math.max(0.15f, Math.min(3f, pageZoom * factor));
+        applyZoom();
+        Toast.makeText(this, "জুম " + Math.round(pageZoom * 100) + "%", Toast.LENGTH_SHORT).show();
     }
 
     String readAsset(String name, boolean base64) {
@@ -162,28 +171,25 @@ public class MainActivity extends Activity {
     // ডেস্কটপ / মোবাইল মোড
     void applyMode() {
         WebSettings s = w.getSettings();
-        // জুম সবসময় চালু (পিঞ্চ করে ছোট/বড়)
         s.setSupportZoom(true);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(desktop);
+        w.setInitialScale(0);
         if (desktop) {
             s.setUserAgentString(UA_DESKTOP);
             s.setLayoutAlgorithm(WebSettings.LayoutAlgorithm.NORMAL);
-            s.setUseWideViewPort(true);
-            s.setLoadWithOverviewMode(true);
-            w.setInitialScale(0);
             if (modeBtn != null) modeBtn.setText("🖥 ON");
         } else {
             s.setUserAgentString(UA_MOBILE);
-            s.setUseWideViewPort(false);
-            s.setLoadWithOverviewMode(false);
-            w.setInitialScale(0);
             if (modeBtn != null) modeBtn.setText("📱");
         }
     }
 
     void toggleMode() {
         desktop = !desktop;
+        pageZoom = desktop ? 1.0f : 0.6f;
         applyMode();
         Toast.makeText(this, desktop ? "ডেস্কটপ মোড চালু" : "ডেস্কটপ মোড বন্ধ", Toast.LENGTH_SHORT).show();
         w.reload();
@@ -219,7 +225,6 @@ public class MainActivity extends Activity {
             am.setSpeakerphoneOn(!headsetOn());
             am.setMicrophoneMute(false);
 
-            // কল ও মিডিয়া দুটোর ভলিউম সর্বোচ্চ
             am.setStreamVolume(AudioManager.STREAM_VOICE_CALL,
                     am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL), 0);
             am.setStreamVolume(AudioManager.STREAM_MUSIC,
@@ -230,7 +235,6 @@ public class MainActivity extends Activity {
         startBoost();
     }
 
-    // নিরাপদ সীমায় সাউন্ড বুস্ট
     void startBoost() {
         try {
             if (boost == null) {
@@ -290,7 +294,6 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
-        // পারমিশন পাওয়ার পর অপেক্ষমাণ কল রিকোয়েস্ট চালু
         if (pendingReq != null) {
             final PermissionRequest r = pendingReq;
             pendingReq = null;
@@ -385,7 +388,7 @@ public class MainActivity extends Activity {
 
         LinearLayout zoomBox = new LinearLayout(this);
         zoomBox.setOrientation(LinearLayout.VERTICAL);
-        zoomBox.addView(zoomButton("+", v -> zoom(1.25f)));
+        zoomBox.addView(zoomButton("+", v -> zoom(1.2f)));
         zoomBox.addView(zoomButton("−", v -> zoom(0.8f)));
         FrameLayout.LayoutParams zp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
         zp.rightMargin = dp(10);
@@ -416,11 +419,13 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView v, String u, Bitmap f) {
                 v.evaluateJavascript(js, null);
+                applyZoom();
             }
 
             @Override
             public void onPageFinished(WebView v, String u) {
                 v.evaluateJavascript(js, null);
+                applyZoom();
             }
         });
 
@@ -434,7 +439,6 @@ public class MainActivity extends Activity {
                         r.grant(r.getResources());
                         startCallAudio();
                     } else {
-                        // আগে অ্যান্ড্রয়েড পারমিশন চাও, পেলে গ্রান্ট হবে
                         pendingReq = r;
                         askPermissions();
                     }
