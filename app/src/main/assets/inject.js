@@ -1,355 +1,702 @@
-(function () {
-  if (window.__dxReady) return; window.__dxReady = true;
-  const BRAND = '👑 DX MASTER VPN KING 👑';
-  const KEY = 'dx_cfg_v5';
-  const DEF = { enabled:true, mute:false, gainDb:20, loudness:1.6, maxBoost:4, vol:200, drive:0.15,
-    thresholdDb:-32, knee:30, ratio:6, attack:0.003, release:0.1, lowShelfDb:4, presenceDb:4,
-    highShelfDb:1, air:8, gate:-80, limiterDb:-2, sustain:true, sustainTargetDb:-12, sustainMaxGain:3,
-    forceRawMic:false };
+/* DX MASTER VPN KING - WebView Audio Panel */
+(() => {
+  'use strict';
 
-  const PRESETS = {
-    ROYAL:{gainDb:20,loudness:1.6,maxBoost:4,vol:200,drive:0.15,thresholdDb:-32,ratio:6,limiterDb:-2,presenceDb:4,lowShelfDb:4,highShelfDb:1,air:8,sustainTargetDb:-12,sustainMaxGain:3},
-    LORD:{gainDb:24,loudness:2,maxBoost:6,vol:220,drive:0.25,thresholdDb:-34,ratio:8,limiterDb:-1.5,presenceDb:5,lowShelfDb:5,highShelfDb:2,air:10,sustainTargetDb:-10,sustainMaxGain:4},
-    TITAN:{gainDb:30,loudness:2.5,maxBoost:8,vol:260,drive:0.4,thresholdDb:-38,ratio:10,limiterDb:-1,presenceDb:6,lowShelfDb:6,highShelfDb:3,air:12,sustainTargetDb:-8,sustainMaxGain:5},
-    KING:{gainDb:36,loudness:3,maxBoost:10,vol:320,drive:0.6,thresholdDb:-42,ratio:12,limiterDb:-1,presenceDb:7,lowShelfDb:7,highShelfDb:4,air:15,sustainTargetDb:-6,sustainMaxGain:6}
-  };
+  if (window.__dxMasterAudioV1) return;
+  window.__dxMasterAudioV1 = true;
+
+  const STORE_KEY = 'dx_master_audio_v1';
+  const MESSAGE = 'DX_MASTER_AUDIO_CONFIG';
+
   const PROFILES = {
-    Clear:{gainDb:14,loudness:1.2,drive:0.1,thresholdDb:-24,ratio:4,lowShelfDb:2,presenceDb:4,highShelfDb:1,limiterDb:-2},
-    Warm:{gainDb:13,loudness:1.1,drive:0.18,thresholdDb:-26,ratio:5,lowShelfDb:5,presenceDb:2,highShelfDb:0,limiterDb:-2},
-    Deep:{gainDb:13,loudness:1.1,drive:0.12,thresholdDb:-25,ratio:5,lowShelfDb:8,presenceDb:1,highShelfDb:-1,limiterDb:-2},
-    Boom:{gainDb:12,loudness:1.1,drive:0.16,thresholdDb:-27,ratio:6,lowShelfDb:10,presenceDb:0,highShelfDb:-2,limiterDb:-2},
-    Radio:{gainDb:14,loudness:1.15,drive:0.2,thresholdDb:-28,ratio:6,lowShelfDb:4,presenceDb:5,highShelfDb:1,limiterDb:-2},
-    BassVoice:{gainDb:12,loudness:1.05,drive:0.1,thresholdDb:-25,ratio:5,lowShelfDb:9,presenceDb:-1,highShelfDb:-2,limiterDb:-2},
-    Smooth:{gainDb:13,loudness:1.05,drive:0.08,thresholdDb:-23,ratio:4,lowShelfDb:4,presenceDb:2,highShelfDb:0,limiterDb:-2},
-    LoudClean:{gainDb:16,loudness:1.15,drive:0.08,thresholdDb:-30,ratio:7,lowShelfDb:3,presenceDb:3,highShelfDb:1,limiterDb:-1.5},
-    Stage:{gainDb:15,loudness:1.15,drive:0.14,thresholdDb:-30,ratio:7,lowShelfDb:6,presenceDb:4,highShelfDb:0,limiterDb:-1.5},
-    DeepBoom:{gainDb:13,loudness:1.1,drive:0.12,thresholdDb:-26,ratio:6,lowShelfDb:12,presenceDb:1,highShelfDb:-2,limiterDb:-2}
+    Clear: {
+      bass: 1, voice: 3, treble: 1,
+      gain: 3, threshold: -24, ratio: 4
+    },
+    Warm: {
+      bass: 3, voice: 1, treble: 0,
+      gain: 2, threshold: -26, ratio: 5
+    },
+    Deep: {
+      bass: 4, voice: 1, treble: -1,
+      gain: 2, threshold: -25, ratio: 5
+    },
+    Boom: {
+      bass: 5, voice: 0, treble: -2,
+      gain: 1, threshold: -27, ratio: 6
+    },
+    Radio: {
+      bass: 2, voice: 4, treble: 1,
+      gain: 3, threshold: -28, ratio: 6
+    },
+    'Bass Voice': {
+      bass: 5, voice: 0, treble: -2,
+      gain: 1, threshold: -25, ratio: 5
+    },
+    Smooth: {
+      bass: 2, voice: 2, treble: 0,
+      gain: 2, threshold: -23, ratio: 4
+    },
+    'Loud Clean': {
+      bass: 1, voice: 3, treble: 1,
+      gain: 4, threshold: -30, ratio: 7
+    },
+    Stage: {
+      bass: 3, voice: 3, treble: 0,
+      gain: 3, threshold: -30, ratio: 7
+    },
+    'Deep Boom': {
+      bass: 5, voice: 1, treble: -1,
+      gain: 2, threshold: -26, ratio: 6
+    }
   };
 
-  const clamp = (v, a, b) => Math.min(b, Math.max(a, Number.isFinite(+v) ? +v : a));
-  const dbLin = d => Math.pow(10, d / 20);
-  function cfg(i) {
-    const m = Object.assign({}, DEF, i || {});
-    m.maxBoost = clamp(m.maxBoost, 1, 12); m.loudness = clamp(m.loudness, 0.5, m.maxBoost);
-    m.gainDb = clamp(m.gainDb, 0, 48); m.vol = clamp(m.vol, 50, 1000); m.drive = clamp(m.drive, 0, 4);
-    m.thresholdDb = clamp(m.thresholdDb, -100, 0); m.knee = clamp(m.knee, 0, 40);
-    m.ratio = clamp(m.ratio, 1, 20); m.attack = clamp(m.attack, 0.0001, 1); m.release = clamp(m.release, 0.01, 1);
-    m.lowShelfDb = clamp(m.lowShelfDb, -40, 40); m.presenceDb = clamp(m.presenceDb, -40, 40);
-    m.highShelfDb = clamp(m.highShelfDb, -40, 40); m.air = clamp(m.air, 0, 50);
-    m.gate = clamp(m.gate, -80, -30); m.limiterDb = clamp(m.limiterDb, -24, 0);
-    m.sustainTargetDb = clamp(m.sustainTargetDb, -24, -1); m.sustainMaxGain = clamp(m.sustainMaxGain, 1, 12);
-    m.enabled = !!m.enabled; m.mute = !!m.mute; m.sustain = !!m.sustain; m.forceRawMic = !!m.forceRawMic;
-    return m;
-  }
-  let C;
-  try { C = cfg(JSON.parse(localStorage.getItem(KEY))); } catch (e) { C = cfg(); }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(C)); } catch (e) {} };
+  const DEFAULTS = {
+    enabled: true,
+    muted: false,
+    profile: 'Clear',
+    power: 35,
+    bass: 1,
+    voice: 3,
+    treble: 1,
+    gain: 3,
+    threshold: -24,
+    ratio: 4
+  };
 
-  const pipes = new Set(), done = new WeakSet(), map = new WeakMap();
-  let lastIn = -100;
+  const clamp = (v, lo, hi) =>
+    Math.min(hi, Math.max(lo, Number(v) || 0));
 
-  /* ---------- curves ---------- */
-  function satCurve(a) {
-    const k = Math.max(0.0001, a * 100), n = 4096, c = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = ((Math.PI + k) * x) / (Math.PI + k * Math.abs(x)); }
-    return c;
-  }
-  const SOFT = (() => { const n = 4096, c = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = Math.tanh(x * 1.4) * 0.98; } return c; })();
-  const AIRC = (() => { const n = 2048, c = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = Math.tanh(x * 6); } return c; })();
+  let config = readConfig();
+  const pipelines = new Set();
 
-  function sp(p, v, ctx) {
-    if (!p) return; v = clamp(v, p.minValue ?? -1e9, p.maxValue ?? 1e9);
-    try { p.cancelScheduledValues(ctx.currentTime); p.setTargetAtTime(v, ctx.currentTime, 0.005); }
-    catch (e) { try { p.value = v; } catch (_) {} }
-  }
-  function applyP(p) {
-    const r = C, c = r.enabled ? r : Object.assign({}, r, { lowShelfDb:0, presenceDb:0, highShelfDb:0,
-      thresholdDb:-6, knee:0, ratio:1, loudness:1, gainDb:0, vol:100, drive:0, air:0, limiterDb:-0.5 });
-    const n = p.n, x = p.ctx;
-    sp(n.low.gain, c.lowShelfDb, x); sp(n.pres.gain, c.presenceDb, x); sp(n.high.gain, c.highShelfDb, x);
-    sp(n.c1.threshold, c.thresholdDb, x); sp(n.c1.knee, c.knee, x); sp(n.c1.ratio, c.ratio, x);
-    sp(n.c1.attack, c.attack, x); sp(n.c1.release, c.release, x);
-    sp(n.loud.gain, c.loudness, x); sp(n.gain.gain, dbLin(c.gainDb), x); sp(n.vol.gain, c.vol / 100, x);
-    sp(n.air.gain, c.air / 100, x);
-    n.sat.curve = satCurve(c.drive);
-    if (!c.sustain) sp(n.sus.gain, 1, x);
-    sp(n.lim.threshold, c.limiterDb, x);
-  }
-  const applyAll = () => pipes.forEach(applyP);
-  const resume = p => { if (p.ctx.state !== 'running') p.ctx.resume().catch(() => {}); };
+  const originalGetUserMedia =
+    navigator.mediaDevices &&
+    navigator.mediaDevices.getUserMedia
+      ? navigator.mediaDevices.getUserMedia.bind(
+          navigator.mediaDevices
+        )
+      : null;
 
-  /* ---------- sound engine ---------- */
-  function build(stream) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC || !stream.getAudioTracks().length) return stream;
-    let ctx; try { ctx = new AC({ latencyHint: 'interactive', sampleRate: 48000 }); } catch (e) { ctx = new AC(); }
-    const f = (t, hz, q) => { const b = ctx.createBiquadFilter(); b.type = t; b.frequency.value = hz; if (q) b.Q.value = q; return b; };
-    const src = ctx.createMediaStreamSource(stream);
-    const hp = f('highpass', 80, 0.7), low = f('lowshelf', 200), pres = f('peaking', 3200, 1.5), high = f('highshelf', 6000);
-    const lp = f('lowpass', 15000, 0.7);
-    const c1 = ctx.createDynamicsCompressor(), c2 = ctx.createDynamicsCompressor();
-    c2.threshold.value = -10; c2.knee.value = 5; c2.ratio.value = 12; c2.attack.value = 0.001; c2.release.value = 0.05;
-    const loud = ctx.createGain(), gain = ctx.createGain(), vol = ctx.createGain(), sus = ctx.createGain(), gate = ctx.createGain();
-    const sat = ctx.createWaveShaper(); sat.oversample = '4x';
-    const airHp = f('highpass', 3500, 0.7), airSh = ctx.createWaveShaper(), air = ctx.createGain();
-    airSh.curve = AIRC; airSh.oversample = '4x'; air.gain.value = 0.15;
-    const lim = ctx.createDynamicsCompressor(); lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.0001; lim.release.value = 0.01;
-    const soft = ctx.createWaveShaper(); soft.curve = SOFT; soft.oversample = '4x';
-    const mIn = ctx.createAnalyser(); mIn.fftSize = 1024; mIn.smoothingTimeConstant = 0.2;
-    const mOut = ctx.createAnalyser(); mOut.fftSize = 1024; mOut.smoothingTimeConstant = 0.18;
-    const dst = ctx.createMediaStreamDestination();
-
-    src.connect(hp); hp.connect(mIn);
-    hp.connect(low); low.connect(pres); pres.connect(high); high.connect(lp);
-    lp.connect(c1); c1.connect(c2); c2.connect(loud); loud.connect(gain); gain.connect(vol);
-    vol.connect(sat); sat.connect(sus);
-    vol.connect(airHp); airHp.connect(airSh); airSh.connect(air); air.connect(sus);
-    sus.connect(lim); lim.connect(mOut); mOut.connect(gate); gate.connect(soft); soft.connect(dst);
-
-    const p = { ctx, n: { low, pres, high, c1, loud, gain, vol, sat, sus, lim, air, gate } };
-    applyP(p); pipes.add(p); resume(p);
-
-    const bi = new Uint8Array(mIn.fftSize), bo = new Uint8Array(mOut.fftSize);
-    const rms = (a, b) => { a.getByteTimeDomainData(b); let s = 0; for (let i = 0; i < b.length; i++) { const v = (b[i] - 128) / 128; s += v * v; }
-      return 20 * Math.log10(Math.max(Math.sqrt(s / b.length), 1e-6)); };
-    let cur = 1, open = 1;
-    p.timer = setInterval(() => {
-      resume(p);
-      const inDb = rms(mIn, bi); lastIn = inDb;
-      const closed = C.mute || (C.gate > -80 && inDb < C.gate);
-      const want = closed ? 0 : 1;
-      if (want !== open) { open = want; sp(gate.gain, open, ctx); }
-      if (!C.enabled || !C.sustain) { cur = 1; sp(sus.gain, 1, ctx); return; }
-      if (closed) { cur = Math.max(1, cur * 0.9); sp(sus.gain, cur, ctx); return; }
-      const db = rms(mOut, bo);
-      if (db < C.sustainTargetDb) cur = Math.min(C.sustainMaxGain, cur * (1 + Math.min(1.2, Math.max(0.02, (C.sustainTargetDb - db) * 0.035))));
-      else cur = Math.max(1, cur * 0.82);
-      sp(sus.gain, cur, ctx);
-    }, 100);
-
-    const outA = dst.stream.getAudioTracks(); outA.forEach(t => done.add(t));
-    stream.getTracks().forEach(t => t.addEventListener('ended', () => {
-      pipes.delete(p); clearInterval(p.timer); try { ctx.close(); } catch (e) {}
-    }, { once: true }));
-    return new MediaStream([...outA, ...stream.getTracks().filter(t => t.kind !== 'audio')]);
-  }
-
-  /* ---------- raw mic + call hooks ---------- */
-  const RAW = { echoCancellation:false, noiseSuppression:false, autoGainControl:false, googAutoGainControl:false,
-    googNoiseSuppression:false, googHighpassFilter:false, googEchoCancellation:false,
-    channelCount:{ ideal:1 }, sampleRate:{ ideal:48000 } };
-  function norm(c) {
-    if (c === true) c = { audio: true };
-    if (!c || typeof c !== 'object' || !C.forceRawMic) return c;
-    const n = Object.assign({}, c);
-    if (n.audio === true) n.audio = {};
-    if (n.audio && typeof n.audio === 'object') n.audio = Object.assign({}, n.audio, RAW);
-    return n;
-  }
-  const wantsAudio = c => c === true || (c && typeof c === 'object' && ('audio' in c ? !!c.audio : true));
-  async function wrap(orig, c, ctx) {
-    let st;
-    try { st = await orig.call(ctx, norm(c)); } catch (e) { st = await orig.call(ctx, c); }
-    if (!wantsAudio(c)) return st;
-    try { return build(st); } catch (e) { return st; }
-  }
-  const md = navigator.mediaDevices;
-  if (md && md.getUserMedia) { const o = md.getUserMedia.bind(md); md.getUserMedia = c => wrap(o, c, md); }
-
-  function proc(t) {
-    if (!t || t.kind !== 'audio' || done.has(t)) return t;
-    if (map.has(t)) return map.get(t);
-    const o = build(new MediaStream([t])).getAudioTracks()[0] || t;
-    map.set(t, o); return o;
-  }
-  function tune(s) {
+  function readConfig() {
     try {
-      const p = s.getParameters() || {}, e = (p.encodings && p.encodings.length) ? p.encodings : [{}];
-      p.encodings = e.map(x => Object.assign({}, x, { dtx:false, maxBitrate:128000, networkPriority:'high', priority:'high' }));
-      s.setParameters(p).catch(() => {});
-    } catch (e) {}
-  }
-  const PC = window.RTCPeerConnection || window.webkitRTCPeerConnection;
-  if (PC && PC.prototype) {
-    const at = PC.prototype.addTrack;
-    PC.prototype.addTrack = function (t, ...st) {
-      if (t && t.kind === 'audio') {
-        const pt = proc(t);
-        const s = at.call(this, pt, ...st.map(x => new MediaStream(x.getTracks().map(y => y === t ? pt : y))));
-        tune(s); return s;
-      }
-      return at.call(this, t, ...st);
-    };
-    const ax = PC.prototype.addTransceiver;
-    PC.prototype.addTransceiver = function (t, i) {
-      if (t && t.kind === 'audio') { const r = ax.call(this, proc(t), i); tune(r.sender); return r; }
-      return ax.call(this, t, i);
-    };
-  }
-  if (window.RTCRtpSender) {
-    const rt = RTCRtpSender.prototype.replaceTrack;
-    RTCRtpSender.prototype.replaceTrack = function (t) {
-      const n = t && t.kind === 'audio' ? proc(t) : t;
-      const r = rt.call(this, n); Promise.resolve(r).then(() => tune(this)).catch(() => {}); return r;
-    };
-  }
-  const wake = () => pipes.forEach(resume);
-  ['focus', 'touchstart', 'pointerdown'].forEach(e => window.addEventListener(e, wake, { passive: true }));
-  setInterval(wake, 1000);
-
-  /* ---------- NEON DESIGN (লাল-নীল আলো) ---------- */
-  const CSS = `
-  @keyframes dxpulse{0%,100%{border-color:#ff1744;box-shadow:0 0 12px 2px #ff1744,0 0 30px 6px #ff174477,inset 0 0 14px #ff174455}
-    50%{border-color:#2979ff;box-shadow:0 0 12px 2px #2979ff,0 0 30px 6px #2979ff77,inset 0 0 14px #2979ff55}}
-  @keyframes dxtext{0%,100%{color:#ff6b86;text-shadow:0 0 8px #ff1744,0 0 18px #ff1744}
-    50%{color:#7db4ff;text-shadow:0 0 8px #2979ff,0 0 18px #2979ff}}
-  @keyframes dxr{0%,100%{opacity:.2;box-shadow:none}50%{opacity:1;box-shadow:0 0 12px 3px #ff1744}}
-  @keyframes dxb2{0%,100%{opacity:.2;box-shadow:none}50%{opacity:1;box-shadow:0 0 12px 3px #2979ff}}
-  @keyframes dxbtn{0%,100%{box-shadow:0 0 10px #ff1744}50%{box-shadow:0 0 10px #2979ff}}
-  #dxwm{position:fixed;left:6px;top:6px;height:34px;display:flex;align-items:center;gap:6px;z-index:2147483646;pointer-events:none;
-    padding:2px 12px 2px 2px;border-radius:20px;background:rgba(5,5,16,.78);border:2px solid #ff1744;animation:dxpulse 1.6s infinite}
-  #dxwm img{width:30px;height:30px;border-radius:50%}
-  #dxwm span{font:bold 10px sans-serif;white-space:nowrap;animation:dxtext 1.6s infinite}
-  #dxb{position:fixed;right:10px;top:42%;width:60px;height:60px;border-radius:50%;z-index:2147483647;touch-action:none;
-    background:#000 center/cover no-repeat;border:3px solid #ff1744;font-size:28px;text-align:center;line-height:54px;animation:dxpulse 1.2s infinite}
-  #dxp{position:fixed;left:6px;right:6px;bottom:6px;max-height:76vh;overflow:auto;z-index:2147483647;display:none;padding:12px;
-    border-radius:20px;background:linear-gradient(160deg,#140008f7,#050514f7 50%,#00122cf7);border:2px solid #ff1744;
-    color:#e8eeff;font:13px sans-serif;animation:dxpulse 1.6s infinite}
-  #dxp .dxl{text-align:center;height:14px;margin-bottom:6px}
-  #dxp .dxl i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 3px;background:#ff1744;animation:dxr 1s infinite}
-  #dxp .dxl i:nth-child(even){background:#2979ff;animation-name:dxb2}
-  #dxp .dxl i:nth-child(3n){animation-delay:.3s}#dxp .dxl i:nth-child(3n+1){animation-delay:.6s}
-  #dxp .hd{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;padding:6px;border-radius:14px;
-    background:linear-gradient(90deg,#ff174433,#2979ff33)}
-  #dxp .hd img{width:38px;height:38px;border-radius:50%;border:2px solid #ffd75e;box-shadow:0 0 10px #ffd75e}
-  #dxp .hd b{letter-spacing:1px;font-size:13px;animation:dxtext 1.6s infinite}
-  #dxp small{display:block;text-align:center;margin:10px 0 3px;letter-spacing:3px;color:#9fb4ff;text-shadow:0 0 6px #2979ff}
-  #dxp .g{text-align:center}
-  #dxp button{padding:9px 12px;border-radius:12px;border:1px solid #ffffff44;margin:3px;font-weight:bold;color:#fff;
-    background:linear-gradient(135deg,#6b0019,#0a2680)}
-  #dxp button.on{background:linear-gradient(135deg,#ff1744,#2979ff);animation:dxbtn 1s infinite}
-  #dxp button.big{padding:12px 18px;font-size:16px}
-  #dxp .r{display:flex;align-items:center;margin:6px 0}
-  #dxp .r b{width:98px;font-size:11px;color:#ffb3c1}
-  #dxp .r input{flex:1;accent-color:#ff1744}
-  #dxp .r span{width:46px;text-align:right;color:#9fc4ff}
-  #dxlv{height:10px;border-radius:5px;background:#10101c;margin:10px 0;overflow:hidden;border:1px solid #2979ff88}
-  #dxlv i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2979ff,#7c4dff,#ff1744)}
-  #dxvol{text-align:center;font-size:19px;font-weight:bold;margin:6px 0;animation:dxtext 1.6s infinite}`;
-  function addCSS() {
-    if (window.__dxCss) return; window.__dxCss = true;
-    try { const sh = new CSSStyleSheet(); sh.replaceSync(CSS);
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; return; } catch (e) {}
-    const s = document.createElement('style'); s.textContent = CSS; document.documentElement.appendChild(s);
-  }
-
-  function mountUI() {
-    if (document.getElementById('dxb')) return;
-    const root = document.documentElement; if (!root) return;
-    addCSS();
-    const LOGO = window.__DX_LOGO || '';
-    const h = (tag, attrs, ...kids) => {
-      const e = document.createElement(tag);
-      if (attrs) for (const k in attrs) { if (k === 'text') e.textContent = attrs[k]; else e.setAttribute(k, attrs[k]); }
-      kids.forEach(x => { if (x) e.appendChild(x); });
-      return e;
-    };
-    const logoImg = () => { const i = document.createElement('img'); i.src = LOGO; return i; };
-
-    const wm = h('div', { id: 'dxwm' }, LOGO ? logoImg() : null, h('span', { text: BRAND }));
-    const btn = h('div', { id: 'dxb' });
-    if (LOGO) btn.style.backgroundImage = 'url(' + LOGO + ')'; else btn.textContent = '🎙';
-    const pan = h('div', { id: 'dxp' });
-    const lights = h('div', { class: 'dxl' }); for (let i = 0; i < 14; i++) lights.appendChild(document.createElement('i'));
-    const hd = h('div', { class: 'hd' }, LOGO ? logoImg() : null, h('b', { text: BRAND }));
-    const mk = (text, cls, fn) => { const b = h('button', { text, class: cls || '' }); b.addEventListener('click', fn); return b; };
-    const row = (...k) => h('div', { class: 'g' }, ...k);
-    const label = t => h('small', { text: t });
-    const sliders = [];
-    const set = o => { C = cfg(Object.assign({}, C, o)); save(); applyAll(); refresh(); };
-
-    const bOn = mk('', 'big', () => set({ enabled: !C.enabled }));
-    const bMu = mk('', 'big', () => set({ mute: !C.mute }));
-    const volTxt = h('div', { id: 'dxvol' });
-    const bSu = mk('', '', () => set({ sustain: !C.sustain }));
-    const bRaw = mk('', '', () => set({ forceRawMic: !C.forceRawMic }));
-    const bClose = mk('✖ বন্ধ', '', () => { pan.style.display = 'none'; });
-    const bar = document.createElement('i');
-    const lv = h('div', { id: 'dxlv' }, bar);
-
-    pan.appendChild(lights); pan.appendChild(hd);
-    pan.appendChild(row(bOn, bMu));
-    pan.appendChild(volTxt);
-    pan.appendChild(row(mk('− VOL', 'big', () => set({ vol: C.vol - 50 })), mk('VOL +', 'big', () => set({ vol: C.vol + 50 }))));
-    pan.appendChild(row(mk('− GAIN', '', () => set({ gainDb: C.gainDb - 2 })), mk('GAIN +', '', () => set({ gainDb: C.gainDb + 2 }))));
-    pan.appendChild(lv);
-    pan.appendChild(label('PRESET'));
-    pan.appendChild(row(...Object.keys(PRESETS).map(k => mk(k, '', () => set(PRESETS[k])))));
-    pan.appendChild(label('VOICE PROFILE'));
-    pan.appendChild(row(...Object.keys(PROFILES).map(k => mk(k, '', () => set(Object.assign({ vol: 200, air: 15 }, PROFILES[k]))))));
-    pan.appendChild(label('ADVANCED'));
-    pan.appendChild(row(bSu, bRaw));
-
-    const SL = [['gainDb','GAIN dB',0,48,1],['loudness','LOUDNESS',0.5,12,0.1],['maxBoost','MAX BOOST',1,12,0.5],
-      ['drive','DRIVE',0,4,0.1],['thresholdDb','THRESHOLD',-100,0,1],['ratio','RATIO',1,20,1],
-      ['limiterDb','LIMITER',-24,0,0.5],['presenceDb','CLEAR',-20,20,1],['lowShelfDb','BASS',-20,20,1],
-      ['highShelfDb','TREBLE',-20,20,1],['air','AIR (ঝকঝকে)',0,50,1],['gate','নয়েজ গেট',-80,-30,1],
-      ['sustainTargetDb','SUSTAIN dB',-24,-1,1],['sustainMaxGain','SUSTAIN MAX',1,12,1]];
-    SL.forEach(s => {
-      const inp = h('input', { type: 'range', min: s[2], max: s[3], step: s[4] });
-      const out = h('span');
-      inp.addEventListener('input', () => set({ [s[0]]: parseFloat(inp.value) }));
-      sliders.push({ k: s[0], inp, out });
-      pan.appendChild(h('div', { class: 'r' }, h('b', { text: s[1] }), inp, out));
-    });
-    pan.appendChild(row(mk('♻ রিসেট', '', () => set(Object.assign({}, DEF))), bClose));
-
-    function refresh() {
-      sliders.forEach(s => { s.inp.value = C[s.k]; s.out.textContent = String(C[s.k]); });
-      bOn.textContent = C.enabled ? '🔊 বুস্ট ON' : '🔈 বুস্ট OFF'; bOn.className = 'big' + (C.enabled ? ' on' : '');
-      bMu.textContent = C.mute ? '🔇 মিউট ON' : '🎙 মিউট OFF'; bMu.className = 'big' + (C.mute ? ' on' : '');
-      bSu.textContent = C.sustain ? '♾ সাস্টেইন ON' : '♾ সাস্টেইন OFF'; bSu.className = C.sustain ? 'on' : '';
-      bRaw.textContent = C.forceRawMic ? '🎤 RAW মাইক ON' : '🎤 RAW মাইক OFF'; bRaw.className = C.forceRawMic ? 'on' : '';
-      volTxt.textContent = '🔊 VOLUME ' + C.vol + '%';
+      return {
+        ...DEFAULTS,
+        ...JSON.parse(
+          localStorage.getItem(STORE_KEY) || '{}'
+        )
+      };
+    } catch (_) {
+      return { ...DEFAULTS };
     }
-    refresh();
-
-    root.appendChild(wm); root.appendChild(btn); root.appendChild(pan);
-
-    /* ভাসমান বাটন: টেনে সরানো যাবে, ট্যাপ করলে প্যানেল খুলবে/বন্ধ হবে */
-    let sx = 0, sy = 0, ox = 0, oy = 0, moved = false, down = false;
-    btn.addEventListener('pointerdown', e => {
-      down = true; moved = false; sx = e.clientX; sy = e.clientY;
-      const r = btn.getBoundingClientRect(); ox = r.left; oy = r.top;
-      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
-    });
-    btn.addEventListener('pointermove', e => {
-      if (!down) return;
-      const dx = e.clientX - sx, dy = e.clientY - sy;
-      if (Math.abs(dx) + Math.abs(dy) > 8) moved = true;
-      if (moved) {
-        btn.style.left = clamp(ox + dx, 0, window.innerWidth - 60) + 'px';
-        btn.style.top = clamp(oy + dy, 0, window.innerHeight - 60) + 'px';
-        btn.style.right = 'auto';
-      }
-    });
-    btn.addEventListener('pointerup', () => {
-      down = false;
-      if (!moved) { pan.style.display = pan.style.display === 'block' ? 'none' : 'block'; refresh(); }
-    });
-    btn.addEventListener('pointercancel', () => { down = false; });
-
-    /* ভলিউম মিটার */
-    setInterval(() => {
-      if (pan.style.display !== 'block') return;
-      bar.style.width = clamp((lastIn + 60) / 60 * 100, 0, 100) + '%';
-    }, 100);
   }
 
-  /* ---------- চালু করা ---------- */
-  mountUI();
-  document.addEventListener('DOMContentLoaded', mountUI);
-  setInterval(mountUI, 1500);
+  function cleanConfig(c) {
+    return {
+      enabled: !!c.enabled,
+      muted: !!c.muted,
+
+      profile: PROFILES[c.profile]
+        ? c.profile
+        : 'Clear',
+
+      power: clamp(c.power, 0, 100),
+      bass: clamp(c.bass, -6, 6),
+      voice: clamp(c.voice, -6, 6),
+      treble: clamp(c.treble, -6, 6),
+      gain: clamp(c.gain, 0, 8),
+      threshold: clamp(c.threshold, -40, -8),
+      ratio: clamp(c.ratio, 1, 8)
+    };
+  }
+
+  function saveConfig(next) {
+    config = cleanConfig({
+      ...config,
+      ...next
+    });
+
+    try {
+      localStorage.setItem(
+        STORE_KEY,
+        JSON.stringify(config)
+      );
+    } catch (_) {}
+
+    pipelines.forEach(p => applyConfig(p));
+
+    window.postMessage({
+      type: MESSAGE,
+      payload: config
+    }, '*');
+
+    updatePanel();
+  }
+
+  function param(parameter, value, context) {
+    if (!parameter) return;
+
+    try {
+      parameter.setTargetAtTime(
+        value,
+        context.currentTime,
+        0.03
+      );
+    } catch (_) {
+      parameter.value = value;
+    }
+  }
+
+  function applyConfig(p) {
+    const c = config;
+    const active = c.enabled;
+
+    param(
+      p.bass.gain,
+      active ? c.bass : 0,
+      p.ctx
+    );
+
+    param(
+      p.voice.gain,
+      active ? c.voice : 0,
+      p.ctx
+    );
+
+    param(
+      p.treble.gain,
+      active ? c.treble : 0,
+      p.ctx
+    );
+
+    param(
+      p.comp.threshold,
+      active ? c.threshold : -12,
+      p.ctx
+    );
+
+    param(
+      p.comp.ratio,
+      active ? c.ratio : 2,
+      p.ctx
+    );
+
+    const gainDb = active
+      ? Math.min(8, c.gain + c.power * 0.035)
+      : 0;
+
+    param(
+      p.gain.gain,
+      Math.pow(10, gainDb / 20),
+      p.ctx
+    );
+
+    param(
+      p.mute.gain,
+      c.muted ? 0 : 1,
+      p.ctx
+    );
+
+    param(
+      p.limiter.threshold,
+      -3,
+      p.ctx
+    );
+  }
+
+  function makePipeline(stream) {
+    const audioTracks = stream.getAudioTracks();
+
+    if (!audioTracks.length) return stream;
+
+    const AC =
+      window.AudioContext ||
+      window.webkitAudioContext;
+
+    if (!AC) return stream;
+
+    let ctx;
+
+    try {
+      ctx = new AC({
+        latencyHint: 'interactive'
+      });
+    } catch (_) {
+      return stream;
+    }
+
+    if (
+      typeof ctx.createMediaStreamDestination !==
+      'function'
+    ) {
+      ctx.close().catch(() => {});
+      return stream;
+    }
+
+    const source = ctx.createMediaStreamSource(
+      new MediaStream(audioTracks)
+    );
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 75;
+
+    const bass = ctx.createBiquadFilter();
+    bass.type = 'lowshelf';
+    bass.frequency.value = 180;
+
+    const voice = ctx.createBiquadFilter();
+    voice.type = 'peaking';
+    voice.frequency.value = 2800;
+    voice.Q.value = 1.1;
+
+    const treble = ctx.createBiquadFilter();
+    treble.type = 'highshelf';
+    treble.frequency.value = 5500;
+
+    const comp = ctx.createDynamicsCompressor();
+    comp.attack.value = 0.008;
+    comp.release.value = 0.12;
+    comp.knee.value = 8;
+
+    const gain = ctx.createGain();
+
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -3;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.08;
+
+    const mute = ctx.createGain();
+    const dest = ctx.createMediaStreamDestination();
+
+    source.connect(hp);
+    hp.connect(bass);
+    bass.connect(voice);
+    voice.connect(treble);
+    treble.connect(comp);
+    comp.connect(gain);
+    gain.connect(limiter);
+    limiter.connect(mute);
+    mute.connect(dest);
+
+    const pipeline = {
+      ctx,
+      source,
+      bass,
+      voice,
+      treble,
+      comp,
+      gain,
+      limiter,
+      mute
+    };
+
+    pipelines.add(pipeline);
+    applyConfig(pipeline);
+
+    const resume = () => {
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+    };
+
+    window.addEventListener(
+      'pointerdown',
+      resume,
+      {
+        once: true,
+        passive: true
+      }
+    );
+
+    resume();
+
+    const processedTrack =
+      dest.stream.getAudioTracks()[0];
+
+    const output = new MediaStream([
+      processedTrack,
+      ...stream.getTracks().filter(
+        track => track.kind !== 'audio'
+      )
+    ]);
+
+    const dispose = () => {
+      pipelines.delete(pipeline);
+
+      try {
+        ctx.close();
+      } catch (_) {}
+    };
+
+    audioTracks.forEach(track => {
+      track.addEventListener(
+        'ended',
+        dispose,
+        { once: true }
+      );
+    });
+
+    return output;
+  }
+
+  /*
+   * Instagram-এর নিজের microphone request
+   * Web Audio দিয়ে process করার চেষ্টা করে।
+   * Browser-এর echo cancellation ও noise suppression
+   * বন্ধ করা হচ্ছে না।
+   */
+
+  if (originalGetUserMedia) {
+    navigator.mediaDevices.getUserMedia =
+      async function(constraints) {
+
+        const stream =
+          await originalGetUserMedia(constraints);
+
+        if (
+          !constraints ||
+          constraints.audio === false ||
+          !stream.getAudioTracks().length
+        ) {
+          return stream;
+        }
+
+        try {
+          return makePipeline(stream);
+        } catch (error) {
+          console.warn(
+            '[DX Audio] Processing fallback:',
+            error
+          );
+
+          return stream;
+        }
+      };
+  }
+
+  let panel = null;
+  let shadow = null;
+
+  function makePanel() {
+    if (
+      panel ||
+      !document.documentElement
+    ) {
+      return;
+    }
+
+    panel = document.createElement('div');
+
+    panel.id = 'dx-master-audio-panel';
+
+    panel.style.cssText =
+      'position:fixed;' +
+      'z-index:2147483647;' +
+      'right:10px;' +
+      'bottom:85px;' +
+      'width:270px;' +
+      'max-width:calc(100vw - 20px);' +
+      'font:13px Arial,sans-serif;' +
+      'color:#fff;';
+
+    shadow = panel.attachShadow({
+      mode: 'open'
+    });
+
+    shadow.innerHTML = `
+      <style>
+        * {
+          box-sizing: border-box;
+        }
+
+        .card {
+          background: linear-gradient(
+            145deg,
+            #101126f5,
+            #200713f5
+          );
+
+          border: 1px solid #ff1744;
+          border-radius: 15px;
+          padding: 12px;
+
+          box-shadow: 0 4px 22px #0009;
+        }
+
+        .head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+
+          font-weight: 800;
+          color: #fff;
+          margin-bottom: 9px;
+        }
+
+        .tag {
+          color: #ff6380;
+          font-size: 10px;
+        }
+
+        button, select {
+          background: #202449;
+          color: #fff;
+          border: 1px solid #5262aa;
+          border-radius: 8px;
+          padding: 7px;
+          font-weight: 700;
+        }
+
+        button {
+          cursor: pointer;
+        }
+
+        .row {
+          display: flex;
+          gap: 7px;
+          margin: 7px 0;
+        }
+
+        .row button {
+          flex: 1;
+        }
+
+        .on {
+          background: #126b43;
+        }
+
+        .off {
+          background: #76213b;
+        }
+
+        label {
+          display: block;
+          margin: 9px 0 3px;
+          color: #ddd;
+          font-size: 11px;
+        }
+
+        input {
+          width: 100%;
+          accent-color: #ff315e;
+        }
+
+        .value {
+          float: right;
+          color: #ff8ca4;
+        }
+
+        .note {
+          font-size: 10px;
+          line-height: 1.4;
+          color: #c6c6d5;
+          margin-top: 9px;
+        }
+
+        select {
+          width: 100%;
+        }
+
+        .hide {
+          display: none;
+        }
+      </style>
+
+      <div class="card">
+
+        <div class="head">
+          <span>👑 DX MASTER VPN KING</span>
+          <span class="tag">VOICE PANEL</span>
+        </div>
+
+        <div class="row">
+          <button id="power">SOUND ON</button>
+          <button id="mute">MIC LIVE</button>
+          <button id="fold">−</button>
+        </div>
+
+        <div id="body">
+
+          <label>Voice Profile</label>
+
+          <select id="profile">
+            ${Object.keys(PROFILES).map(
+              x => `<option>${x}</option>`
+            ).join('')}
+          </select>
+
+          ${
+            [
+              ['power', 'Sound Power', 0, 100, 1],
+              ['gain', 'Mic Gain', 0, 8, 1],
+              ['bass', 'Bass', -6, 6, 1],
+              ['voice', 'Voice', -6, 6, 1],
+              ['treble', 'Treble', -6, 6, 1]
+            ].map(
+              ([id, title, min, max, step]) => `
+                <label>
+                  ${title}
+                  <span class="value" id="v-${id}"></span>
+                </label>
+
+                <input
+                  id="s-${id}"
+                  type="range"
+                  min="${min}"
+                  max="${max}"
+                  step="${step}"
+                >
+              `
+            ).join('')
+          }
+
+          <div class="note">
+            এই প্যানেল তোমার মাইক্রোফোনের outgoing
+            voice-এ ইফেক্ট দেয়। অপর পক্ষের শব্দ
+            বাড়াতে ফোনের Media Volume ব্যবহার করো।
+            হেডফোন ব্যবহার করলে echo কম হয়।
+          </div>
+
+        </div>
+      </div>
+    `;
+
+    document.documentElement.appendChild(panel);
+
+    shadow.getElementById('power').onclick =
+      () => saveConfig({
+        enabled: !config.enabled
+      });
+
+    shadow.getElementById('mute').onclick =
+      () => saveConfig({
+        muted: !config.muted
+      });
+
+    shadow.getElementById('fold').onclick =
+      () => shadow
+        .getElementById('body')
+        .classList.toggle('hide');
+
+    shadow.getElementById('profile').onchange =
+      event => {
+        const profile =
+          PROFILES[event.target.value];
+
+        saveConfig({
+          profile: event.target.value,
+          ...profile
+        });
+      };
+
+    [
+      'power',
+      'gain',
+      'bass',
+      'voice',
+      'treble'
+    ].forEach(key => {
+
+      shadow.getElementById(
+        's-' + key
+      ).oninput = event => {
+
+        saveConfig({
+          [key]: Number(event.target.value)
+        });
+      };
+    });
+
+    updatePanel();
+  }
+
+  function updatePanel() {
+    if (!shadow) return;
+
+    const c = config;
+
+    const power =
+      shadow.getElementById('power');
+
+    power.textContent =
+      c.enabled ? 'SOUND ON' : 'SOUND OFF';
+
+    power.className =
+      c.enabled ? 'on' : 'off';
+
+    const mute =
+      shadow.getElementById('mute');
+
+    mute.textContent =
+      c.muted ? 'MIC MUTED' : 'MIC LIVE';
+
+    mute.className =
+      c.muted ? 'off' : 'on';
+
+    const profile =
+      shadow.getElementById('profile');
+
+    if (profile) {
+      profile.value = c.profile;
+    }
+
+    [
+      'power',
+      'gain',
+      'bass',
+      'voice',
+      'treble'
+    ].forEach(key => {
+
+      const input =
+        shadow.getElementById('s-' + key);
+
+      const value =
+        shadow.getElementById('v-' + key);
+
+      if (input) {
+        input.value = c[key];
+      }
+
+      if (value) {
+        value.textContent = String(c[key]);
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener(
+      'DOMContentLoaded',
+      makePanel,
+      { once: true }
+    );
+  } else {
+    makePanel();
+  }
+
+  new MutationObserver(() => {
+    if (panel && !panel.isConnected) {
+      panel = null;
+      shadow = null;
+      makePanel();
+    }
+  }).observe(
+    document.documentElement,
+    { childList: true }
+  );
+
+  window.addEventListener('pageshow', () => {
+    config = cleanConfig(readConfig());
+
+    pipelines.forEach(applyConfig);
+    updatePanel();
+  });
+
+  window.postMessage({
+    type: 'DX_MASTER_AUDIO_READY'
+  }, '*');
+
 })();
