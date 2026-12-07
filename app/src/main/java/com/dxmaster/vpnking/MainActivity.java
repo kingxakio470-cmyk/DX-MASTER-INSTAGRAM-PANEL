@@ -29,6 +29,7 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -45,6 +46,9 @@ public class MainActivity extends Activity {
     static final int RED = 0xFFFF1744;
     static final int BLUE = 0xFF2979FF;
 
+    static final String UA_MOBILE = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+    static final String UA_DESKTOP = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
     WebView w;
     String js = "";
     ValueAnimator neon;
@@ -52,6 +56,8 @@ public class MainActivity extends Activity {
     int oldMode = AudioManager.MODE_NORMAL;
     boolean oldSpeaker = false;
     boolean audioSet = false;
+    boolean desktop = false;
+    Button modeBtn;
 
     int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
@@ -92,6 +98,33 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return "";
         }
+    }
+
+    // ডেস্কটপ / মোবাইল মোড সেট করা
+    void applyMode() {
+        WebSettings s = w.getSettings();
+        if (desktop) {
+            s.setUserAgentString(UA_DESKTOP);
+            s.setUseWideViewPort(true);
+            s.setLoadWithOverviewMode(true);
+            s.setSupportZoom(true);
+            s.setBuiltInZoomControls(true);
+            s.setDisplayZoomControls(false);
+            if (modeBtn != null) modeBtn.setText("🖥 ON");
+        } else {
+            s.setUserAgentString(UA_MOBILE);
+            s.setUseWideViewPort(false);
+            s.setLoadWithOverviewMode(false);
+            s.setBuiltInZoomControls(false);
+            if (modeBtn != null) modeBtn.setText("📱");
+        }
+    }
+
+    void toggleMode() {
+        desktop = !desktop;
+        applyMode();
+        Toast.makeText(this, desktop ? "ডেস্কটপ মোড চালু" : "ডেস্কটপ মোড বন্ধ", Toast.LENGTH_SHORT).show();
+        w.reload();
     }
 
     // কলের জন্য অডিও মোড চালু
@@ -193,8 +226,10 @@ public class MainActivity extends Activity {
         title.setLayoutParams(tp);
         bar.addView(title);
 
-        bar.addView(neonButton("🔑 Login", v -> w.loadUrl(LOGIN)));
+        bar.addView(neonButton("🔑", v -> w.loadUrl(LOGIN)));
         bar.addView(neonButton("🏠", v -> w.loadUrl(HOME)));
+        modeBtn = neonButton("📱", v -> toggleMode());
+        bar.addView(modeBtn);
         bar.addView(neonButton("🔄", v -> w.reload()));
         root.addView(bar);
 
@@ -229,7 +264,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setSupportMultipleWindows(false);
         s.setAllowFileAccess(false);
-        s.setUserAgentString("Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36");
+        applyMode();
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(w, true);
